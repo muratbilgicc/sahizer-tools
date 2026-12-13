@@ -18,6 +18,8 @@ YKS ve LGS raporlarını birlikte seçin veya aynı alana sürükleyin. Tek rapo
 
 İki rapor seçildiğinde sonuçlar tek Excel dosyasına yazılır.
 
+8. Sınıf Şube Gelişim Raporu aynı alana LGS raporu olarak yüklenebilir. Sınav adından deneme numarası önerilir ve şubelerin Türkçe, Matematik, Fen Bilimleri, İnkılap Tarihi ve İngilizce netleri hedef dosyanın LGS sayfasına aktarılır.
+
 ## Calistirma
 
 index.html dosyasini bir tarayicida acin.

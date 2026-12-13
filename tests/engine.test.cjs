@@ -102,5 +102,52 @@ const path = require('node:path');
       return {newValues:added,preserved:5,checks:'keyed matching, numbers/text/formulas/zero preservation, negative/zero import, exact layout/package preservation, repeat import, omitted cells'};
     });
     console.log('PASS',results);
+
+    await page.goto(pathToFileURL(path.resolve(__dirname, '../sinif-netleri.html')).href);
+    const transferResults = await page.evaluate(async () => {
+      async function report(rows) {
+        const zip = new JSZip();
+        zip.file('xl/workbook.xml', '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Genel İstatistikler" sheetId="1" r:id="rId1"/></sheets></workbook>');
+        zip.file('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
+        const body = rows.map(([number, values]) => {
+          const cells = values.map((value, i) => value === null ? '' :
+            `<c r="${String.fromCharCode(65 + i)}${number}" t="inlineStr"><is><t>${value}</t></is></c>`);
+          return `<row r="${number}">${cells.join('')}</row>`;
+        }).join('');
+        zip.file('xl/worksheets/sheet1.xml', `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`);
+        return SinifNetleriEngine.readReport(await zip.generateAsync({type:'uint8array'}));
+      }
+      const subjects = ['TÜRKÇE', 'MATEMATİK', 'FEN BİLİMLERİ', 'T.C. İNKILAP TARİHİ VE ATATÜRKÇÜLÜK', 'YABANCI DİL'];
+      const legacy = await report([[2, ['ŞUBE', ...subjects]], [5, ['8 CÖ-A', '15.8', '16.5', '18.5', '8.5', '8.6']]]);
+      const development = await report([
+        [2, ['OKUL', 'ŞUBE', 'SINAV TARİHİ', 'SINAV', ...subjects.slice(0, 4), 'DİN KÜLTÜRÜ VE AHLAK BİLGİSİ', subjects[4], 'LGS']],
+        [3, ['Örnek Okul', '8 CÖ-A', '06.12.2026', 'MABEM LGS-4, LGS', '15.8', '16.5', '18.5', '8.5', '7.2', '8.6', '75.1']],
+        [4, [null, null, null, 'GENEL ORT.', '12.9']]
+      ]);
+      const yks = await report([
+        [2, ['ŞUBE', 'TÜRKÇE(T)']],
+        [3, ['12 TYT A', '20.5']],
+        [5, [null, null, null, 'MABEM TYT-3']]
+      ]);
+      const target = SinifNetleriTemplate();
+      const oldPreview = await SinifNetleriEngine.prepare(target, legacy, {LGS:4});
+      const newPreview = await SinifNetleriEngine.prepare(target, development, {LGS:4});
+      return {
+        exam: development.numbers.LGS,
+        classCount: development.classes.size,
+        oldChanges: oldPreview.changes,
+        newChanges: newPreview.changes,
+        yksExam: yks.numbers.TYT,
+        yksClassCount: yks.classes.size
+      };
+    });
+    const assert = require('node:assert/strict');
+    assert.equal(transferResults.exam, 4);
+    assert.equal(transferResults.classCount, 1);
+    assert.equal(transferResults.newChanges.length, 5);
+    assert.deepEqual(transferResults.newChanges, transferResults.oldChanges);
+    assert.equal(transferResults.yksExam, 3);
+    assert.equal(transferResults.yksClassCount, 1);
+    console.log('PASS legacy LGS and YKS reports, 8th-grade class development report and five-subject transfer');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -45,10 +45,10 @@
     return columns;
   }
 
-  function examNumbers(workbook, sessions) {
+  function examNumbers(titles, sessions) {
     const found = Object.fromEntries(sessions.map(session => [session, new Set()]));
-    for (const sheet of Object.values(workbook.sheets)) {
-      const title = String(sheet.cells.get('D5') || '').toUpperCase();
+    for (const value of titles) {
+      const title = String(value || '').toUpperCase();
       for (const [, session, number] of title.matchAll(/(?:^|[^A-Z0-9])(LGS|TYT|AYT)[\s_-]*(\d+)(?![A-Z0-9])/g)) {
         if (found[session]) found[session].add(Number(number));
       }
@@ -62,10 +62,11 @@
   async function readReport(bytes) {
     const workbook = await loadWorkbook(bytes);
     const sheet = Object.entries(workbook.sheets).find(([name]) => normalize(name) === 'GENELISTATISTIKLER')?.[1];
-    if (!sheet || normalize(sheet.cells.get('A2')) !== 'SUBE') {
+    const classColumn = ['A', 'B'].find(column => normalize(sheet?.cells.get(column + '2')) === 'SUBE');
+    if (!classColumn) {
       throw new AktarimHatasi('Raporda Genel İstatistikler sayfası ve ŞUBE başlığı bulunamadı.');
     }
-    const columns = headerColumns(sheet, 2, 2, Infinity);
+    const columns = headerColumns(sheet, 2, classColumn === 'A' ? 2 : 3, Infinity);
     const isLgs = columns.has('FENBILIMLERI') && columns.has('TURKCE');
     const sessions = isLgs ? ['LGS'] : ['TYT', 'AYT'].filter(session =>
       Object.values(groups).some(group => group[session]?.some(([, header]) => columns.has(normalize(header))))
@@ -74,15 +75,20 @@
 
     const classes = new Map();
     for (const [reference, label] of sheet.cells) {
-      if (!/^A\d+$/.test(reference) || Number(reference.slice(1)) < 3 || !label.trim()) continue;
+      const [, column, row] = /^([A-Z]+)(\d+)$/.exec(reference) || [];
+      if (column !== classColumn || Number(row) < 3 || !label.trim()) continue;
       const key = classKey(label, isLgs);
       const valid = isLgs ? /^8\s*[A-ZÇĞİÖŞÜ]/i.test(label.trim()) : /^(?:12|MZN)(?:MF|TM|TYT|TS)[A-Z0-9]+$/.test(key);
       if (!valid) continue;
       if (classes.has(key)) throw new AktarimHatasi(`Raporda aynı şube birden fazla kez yer alıyor: ${label}.`);
-      classes.set(key, { label, row: reference.slice(1) });
+      classes.set(key, { label, row });
     }
     if (!classes.size) throw new AktarimHatasi('Raporda aktarılabilir şube bulunamadı.');
-    return { sheet, columns, classes, sessions, numbers: examNumbers(workbook, sessions) };
+    const examColumn = classColumn === 'B' && columns.get('SINAV');
+    const examTitles = examColumn
+      ? [...classes.values()].map(({ row }) => sheet.cells.get(examColumn + row))
+      : Object.values(workbook.sheets).map(page => page.cells.get('D5'));
+    return { sheet, columns, classes, sessions, numbers: examNumbers(examTitles, sessions) };
   }
 
   function findTargetRows(sheet, isLgs) {
