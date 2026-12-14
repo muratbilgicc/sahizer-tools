@@ -171,6 +171,29 @@ const path = require('node:path');
       const secondBook = await NetWorkbook.loadWorkbook(await (await secondPass.generate()).arrayBuffer());
       const styleBook = NetWorkbook.createStyleBook(secondBook.stylesXml);
       const longStyle = secondBook.sheets.TYT.styleOf.get(longCell);
+
+      // Complementary 12th + Mezun YKS reports merge cleanly; Mezun report wins on overlapping M TM-A,
+      // and overwrite mode updates stale cells when a complementary report arrives later.
+      const report12Bytes = await reportBytes([
+        [2, ['OKUL', 'ŞUBE', 'SINAV TARİHİ', 'SINAV', ...rawSubjects]],
+        [3, ['Örnek Okul', '12 TM-A', '06.12.2026', 'Örnek TYT-AYT, YKS', ...rawSubjects.map(() => '11')]],
+        [4, ['Örnek Okul', '12 MF-A', '06.12.2026', 'Örnek TYT-AYT, YKS', ...rawSubjects.map(() => '12')]],
+        [5, ['Örnek Okul', 'M TM-A', '06.12.2026', 'Örnek TYT-AYT, YKS', ...rawSubjects.map((_, i) => i === 6 ? '10.25' : '')]]
+      ]);
+      const reportMezunBytes = await reportBytes([
+        [2, ['OKUL', 'ŞUBE', 'SINAV TARİHİ', 'SINAV', ...rawSubjects]],
+        [3, ['Örnek Okul', 'M TM-A', '06.12.2026', 'Örnek TYT-AYT, YKS', ...rawSubjects.map((_, i) => i === 6 ? '20.89' : '5')]],
+        [4, ['Örnek Okul', 'M MF-A', '06.12.2026', 'Örnek TYT-AYT, YKS', ...rawSubjects.map(() => '6')]]
+      ]);
+      const r12 = await SinifNetleriEngine.readReport(report12Bytes);
+      const rMezun = await SinifNetleriEngine.readReport(reportMezunBytes);
+      const only12Preview = await SinifNetleriEngine.prepare(target, [r12], {TYT:4, AYT:4});
+      const mergedPreview = await SinifNetleriEngine.prepare(target, [r12, rMezun], {TYT:4, AYT:4});
+      const mergedBook = await NetWorkbook.loadWorkbook(await (await mergedPreview.generate()).arrayBuffer());
+      const after12Bytes = new Uint8Array(await (await only12Preview.generate()).arrayBuffer());
+      const followupSafe = await SinifNetleriEngine.prepare(after12Bytes, [rMezun], {TYT:4, AYT:4});
+      const followupOverwrite = await SinifNetleriEngine.prepare(after12Bytes, [rMezun], {TYT:4, AYT:4}, {overwrite:true});
+      const overwriteBook = await NetWorkbook.loadWorkbook(await (await followupOverwrite.generate()).arrayBuffer());
       return {
         exam: development.numbers.LGS,
         classCount: development.classes.size,
@@ -186,7 +209,16 @@ const path = require('node:path');
         longValue: firstBook.sheets.TYT.cells.get(longCell),
         roundedExisting: [secondPass.rounded, secondBook.sheets.TYT.cells.get(longCell)],
         longFormat: styleBook.numFmtOf(longStyle),
-        longBold: styleBook.boldFont(styleBook.fontOf(longStyle)) === styleBook.fontOf(longStyle)
+        longBold: styleBook.boldFont(styleBook.fontOf(longStyle)) === styleBook.fontOf(longStyle),
+        missingMezunGroup: only12Preview.missingGroups,
+        mergedResolutions: mergedPreview.resolutions,
+        mergedUnmatched: mergedPreview.unmatched,
+        mergedMznTmaTurkce: mergedBook.sheets.TM.cells.get('C53'),
+        followupOverwritable: followupSafe.overwritable,
+        followupUpdated: followupOverwrite.updated,
+        overwriteMznTmaTurkce: overwriteBook.sheets.TM.cells.get('C53'),
+        report12Bytes: [...report12Bytes],
+        reportMezunBytes: [...reportMezunBytes]
       };
     });
     const assert = require('node:assert/strict');
@@ -204,7 +236,14 @@ const path = require('node:path');
     assert.deepEqual(transferResults.roundedExisting, [1, '19.69']);
     assert.equal(transferResults.longFormat, 2);
     assert.equal(transferResults.longBold, true);
-    console.log('PASS two-decimal nets, rounding of existing nets, 0.00 format and bold font');
+    assert.ok(transferResults.missingMezunGroup.some(g => g.group === 'Mezun'));
+    assert.equal(transferResults.mergedResolutions.length, 1);
+    assert.deepEqual(transferResults.mergedUnmatched, []);
+    assert.equal(transferResults.mergedMznTmaTurkce, '20.89');
+    assert.equal(transferResults.followupOverwritable, 1);
+    assert.equal(transferResults.followupUpdated, 1);
+    assert.equal(transferResults.overwriteMznTmaTurkce, '20.89');
+    console.log('PASS two-decimal nets, rounding of existing nets, 0.00 format, bold font and 12+Mezun merge/overwrite');
     console.log('PASS legacy LGS and YKS, four YKS sections and distinct Tarih/Coğrafya/Felsefe mappings');
 
     await page.goto(pathToFileURL(path.resolve(__dirname, '../sinif-netleri.html')).href + '?sinav=yks');
@@ -254,5 +293,18 @@ const path = require('node:path');
     const [guidedDownload] = await Promise.all([page.waitForEvent('download'), page.locator('#export').click()]);
     assert.equal(guidedDownload.suggestedFilename(), 'SINIF DERS NETLERİ (2) - TYT 4. Deneme + AYT 4. Deneme.xlsx');
     console.log('PASS dedicated 12–Mezun navigation, required institution file and one shared trial');
+
+    // UI flow: uploading 12th + Mezun reports together in 12-Mezun screen
+    await page.locator('#report').setInputFiles([
+      { name: '12-RAPOR.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(transferResults.report12Bytes) },
+      { name: 'MEZUN-RAPOR.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(transferResults.reportMezunBytes) }
+    ]);
+    await page.waitForFunction(() => document.querySelectorAll('#report-list .report-entry').length === 2);
+    assert.equal(await page.locator('#trial-TYT').count(), 1);
+    await page.locator('#trial-TYT').fill('4');
+    await page.locator('#preview').click();
+    await page.locator('#results').waitFor();
+    assert.ok((await page.locator('#warnings').textContent()).includes('Mezun raporu kullanılacak'));
+    console.log('PASS UI dual 12 + Mezun YKS report upload and conflict note');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

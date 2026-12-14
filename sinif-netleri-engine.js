@@ -118,17 +118,61 @@
     return { rows, classLabels };
   }
 
-  async function prepare(targetBytes, reports, trials) {
+  function reportScope(report) {
+    let count12 = 0, countMzn = 0;
+    for (const key of report.classes.keys()) {
+      if (key.startsWith('12')) count12++;
+      else if (key.startsWith('MZN')) countMzn++;
+    }
+    return { count12, countMzn, only12: count12 > 0 && countMzn === 0, onlyMzn: countMzn > 0 && count12 === 0 };
+  }
+
+  function filledSubjectCount(report, row, session) {
+    let count = 0;
+    const seen = new Set();
+    for (const group of Object.values(groups)) {
+      for (const [, heading] of group[session] || []) {
+        const key = normalize(heading);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const col = report.columns.get(key);
+        if (col && netString(report.sheet.cells.get(col + row)) !== null) count++;
+      }
+    }
+    return count;
+  }
+
+  function pickReport(candidates, key, session) {
+    const matching = candidates.filter(report => report.classes.has(key));
+    if (matching.length <= 1) return { report: matching[0] || null, conflict: false };
+    const isMzn = key.startsWith('MZN');
+    const score = report => {
+      const scope = reportScope(report);
+      const dedicated = isMzn ? (scope.onlyMzn ? 1 : 0) : (scope.only12 ? 1 : 0);
+      const filled = filledSubjectCount(report, report.classes.get(key).row, session);
+      return dedicated * 1000 + filled;
+    };
+    let best = matching[0], bestScore = score(best);
+    for (let i = 1; i < matching.length; i++) {
+      const currentScore = score(matching[i]);
+      if (currentScore >= bestScore) { best = matching[i]; bestScore = currentScore; }
+    }
+    return { report: best, conflict: true };
+  }
+
+  async function prepare(targetBytes, reports, trials, options = {}) {
+    const overwrite = Boolean(options.overwrite);
+    const reportList = Array.isArray(reports) ? reports : [reports];
     const sources = new Map();
-    const matched = new Map();
-    for (const report of Array.isArray(reports) ? reports : [reports]) {
-      matched.set(report, new Set());
+    const matchedKeys = new Set();
+    for (const report of reportList) {
       for (const session of report.sessions) {
-        if (sources.has(session)) throw new AktarimHatasi(`${session} için birden fazla rapor seçildi.`);
+        if (session === 'LGS' && sources.has(session)) throw new AktarimHatasi(`${session} için birden fazla rapor seçildi.`);
         if (!Number.isInteger(trials[session]) || trials[session] < 1) {
           throw new AktarimHatasi(`${session} için hedef deneme numarasını gir.`);
         }
-        sources.set(session, report);
+        if (!sources.has(session)) sources.set(session, []);
+        sources.get(session).push(report);
       }
     }
     if (!sources.size) throw new AktarimHatasi('Aktarım için en az bir rapor seç.');
@@ -141,8 +185,16 @@
     const missingRows = [];
     const missingClasses = [];
     const missingSheets = [];
+    const resolutions = [];
+    const seenResolutions = new Set();
+    const groupStats = {
+      '12': { total: new Set(), missingEmpty: new Set() },
+      MZN: { total: new Set(), missingEmpty: new Set() }
+    };
     const patches = new Map();
     let preserved = 0;
+    let overwritable = 0;
+    let updated = 0;
     let empty = 0;
     let rounded = 0;
 
@@ -162,7 +214,7 @@
       }
       const isSözel = name === 'TS';
       if (!sheet && isSözel) {
-        if (active.some(session => [...sources.get(session).classes.keys()].some(key => /^(12|MZN)TS/.test(key)))) {
+        if (active.some(session => sources.get(session).some(report => [...report.classes.keys()].some(key => /^(12|MZN)TS/.test(key))))) {
           missingSheets.push(name);
         }
         continue;
@@ -178,25 +230,44 @@
       tables.set(name, { sheet, sessions, rows, columns, updates });
 
       for (const session of active) {
-        const report = sources.get(session);
+        const sessionReports = sources.get(session);
         // Older reports can omit Sözel-only subjects when they have no matching Sözel classes.
-        if (isSözel && ![...classLabels.keys()].some(key => report.classes.has(key))) continue;
+        if (isSözel && ![...classLabels.keys()].some(key => sessionReports.some(report => report.classes.has(key)))) continue;
         const trial = trials[session];
-        const subjects = sessions[session].map(([label, heading]) => {
-          const sourceColumn = report.columns.get(normalize(heading));
+        const targetSubjects = sessions[session].map(([label, heading]) => {
           const targetColumn = columns.get(normalize(label));
-          if (!sourceColumn || !targetColumn) throw new AktarimHatasi(`${name} / ${session} ders başlığı eksik: ${!sourceColumn ? heading : label}.`);
-          return { label, sourceColumn, targetColumn };
+          if (!targetColumn) throw new AktarimHatasi(`${name} / ${session} ders başlığı eksik: ${label}.`);
+          return { label, heading, targetColumn };
         });
         const sectionChanges = [];
 
         for (const [key, label] of classLabels) {
-          const source = report.classes.get(key);
-          if (!source) {
+          const groupTag = name !== 'LGS' ? (key.startsWith('MZN') ? 'MZN' : key.startsWith('12') ? '12' : null) : null;
+          if (groupTag) groupStats[groupTag].total.add(key);
+
+          const { report, conflict } = pickReport(sessionReports, key, session);
+          if (!report) {
             if (!missingClasses.includes(label)) missingClasses.push(label);
+            if (groupTag) {
+              const row = rows.get(key + '|' + trial);
+              const anyFilled = row && targetSubjects.some(({ targetColumn }) => sheet.occupied.has(targetColumn + row));
+              if (!anyFilled) groupStats[groupTag].missingEmpty.add(key);
+            }
             continue;
           }
-          matched.get(report).add(key);
+          if (conflict && !seenResolutions.has(key)) {
+            seenResolutions.add(key);
+            const scope = reportScope(report);
+            const winner = scope.onlyMzn ? 'Mezun raporu' : scope.only12 ? '12. sınıf raporu' : 'daha kapsamlı rapor';
+            resolutions.push(`${label} birden fazla raporda yer alıyor — ${winner} kullanılacak.`);
+          }
+          // Every selected report used for a class must provide its required subject columns.
+          const subjects = targetSubjects.map(({ label: subject, heading, targetColumn }) => {
+            const sourceColumn = report.columns.get(normalize(heading));
+            if (!sourceColumn) throw new AktarimHatasi(`${name} / ${session} ders başlığı eksik: ${heading}.`);
+            return { label: subject, sourceColumn, targetColumn };
+          });
+          matchedKeys.add(key);
           const row = rows.get(key + '|' + trial);
           if (!row) {
             missingRows.push(`${label} · ${session} · ${trial}. Deneme`);
@@ -205,11 +276,24 @@
 
           for (const { label: subject, sourceColumn, targetColumn } of subjects) {
             const cell = targetColumn + row;
+            const value = netString(report.sheet.cells.get(sourceColumn + report.classes.get(key).row));
             if (sheet.occupied.has(cell)) {
+              const isFormula = sheet.formulas.has(cell);
+              if (value !== null && !isFormula) {
+                const currentRounded = netString(sheet.cells.get(cell));
+                if (overwrite) {
+                  updates.set(cell, value);
+                  updated++;
+                  const change = { sheet: name, label, session, trial, subject, cell, value, replaced: true };
+                  changes.push(change);
+                  sectionChanges.push(change);
+                  continue;
+                }
+                if (currentRounded !== value) overwritable++;
+              }
               preserved++;
               continue;
             }
-            const value = netString(report.sheet.cells.get(sourceColumn + source.row));
             if (value === null) {
               empty++;
               continue;
@@ -221,7 +305,7 @@
           }
         }
         if (sectionChanges.length) {
-          sections.push({ sheet: name, session, trial, subjects: subjects.map(({ label }) => label), changes: sectionChanges });
+          sections.push({ sheet: name, session, trial, subjects: targetSubjects.map(({ label }) => label), changes: sectionChanges });
         }
       }
     }
@@ -270,10 +354,30 @@
     const stylesXml = styleBook?.serialize();
     if (stylesXml) patches.set(target.stylesPath, stylesXml);
 
-    const unmatched = [...matched].flatMap(([report, keys]) =>
-      [...report.classes].filter(([key]) => !keys.has(key)).map(([, entry]) => entry.label));
-    return { changes, sections, preserved, empty, rounded, unmatched, missingRows, missingClasses, missingSheets, generate: () => exportWorkbook(target, patches) };
+    const missingGroups = [];
+    for (const [tag, label] of [['MZN', 'Mezun'], ['12', '12. sınıf']]) {
+      const total = groupStats[tag].total.size;
+      const missing = groupStats[tag].missingEmpty.size;
+      if (total > 0 && missing >= Math.max(2, Math.ceil(total / 2))) {
+        missingGroups.push({ group: label, missing, total });
+      }
+    }
+    const unmatched = [];
+    const seenUnmatched = new Set();
+    for (const report of reportList) {
+      for (const [key, entry] of report.classes) {
+        if (!matchedKeys.has(key) && !seenUnmatched.has(key)) {
+          seenUnmatched.add(key);
+          unmatched.push(entry.label);
+        }
+      }
+    }
+    return {
+      changes, sections, preserved, overwritable, updated, empty, rounded,
+      unmatched, missingRows, missingClasses, missingSheets, missingGroups, resolutions,
+      generate: () => exportWorkbook(target, patches)
+    };
   }
 
-  root.SinifNetleriEngine = { readReport, prepare };
+  root.SinifNetleriEngine = { readReport, prepare, reportScope };
 })(globalThis);

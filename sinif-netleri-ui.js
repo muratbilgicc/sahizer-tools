@@ -14,23 +14,26 @@
   const preview = get('preview');
   const results = get('results');
   const exportButton = get('export');
+  const overwriteWrap = get('overwrite-wrap');
+  const overwriteCheckbox = get('overwrite-existing');
+  const overwriteLabel = get('overwrite-label');
   const status = get('status');
   const errorBox = get('transfer-error');
   const workbookType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const downloadStatus = get('download-status');
   const format = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
-  const reports = new Map();
+  const reports = { YKS: [], LGS: [] };
   const requestedTool = new URLSearchParams(window.location.search).get('sinav');
   const isMezunTransfer = requestedTool === '12-mezun';
   const tool = isMezunTransfer ? {
     kind: 'YKS',
     title: '12–Mezun YKS Aktarımı',
-    description: 'K12.net’ten aldığın tek rapordaki TYT ve AYT netlerini kurum dosyasının TM, MF, TYT ve TS sekmelerinde seçtiğin denemeye yaz.',
+    description: 'K12.net’ten aldığın tek birleşik raporu ya da ayrı gelen 12. sınıf ve Mezun raporlarını yükle; TYT ve AYT netlerini kurum dosyasının TM, MF, TYT ve TS sekmelerinde seçtiğin denemeye yaz.',
     heading: '12-Mezun Şube Gelişim Raporu',
-    help: 'K12.net’ten indirdiğin ham Excel dosyası.',
-    guideSource: '12-MEZUN ŞUBE GELİŞİM RAPORU.xlsx dosyasını yükle. Okul, sınav tarihi, Din Kültürü ve YKS toplamı gibi sütunları silmen gerekmez.',
+    help: 'K12.net’ten indirdiğin ham Excel dosyası (ayrı geliyorsa 12’ler ve Mezunlar birlikte seçilebilir).',
+    guideSource: '12-MEZUN ŞUBE GELİŞİM RAPORU.xlsx dosyasını yükle. Mezunlar ayrı rapordaysa ikinci dosyayı da ekleyebilirsin; gereksiz sütunları silmen gerekmez.',
     guideTrial: 'Kurumun Sınıf Ders Netleri Excel’ini seç. Videodaki aktarım için rapor kartına 4 yaz. TYT ve AYT netleri seçtiğin aynı satıra gider.',
-    guideExample: '12 TS-A → TS → 4. deneme. Tarih-1, Tarih-2 ve Felsefe Grubu kendi sütunlarına gider.'
+    guideExample: '12 TS-A → TS → 4. deneme. 12’ler ve Mezunlar ayrı rapordaysa iki dosya otomatik birleştirilir.'
   } : requestedTool === 'lgs' ? {
     kind: 'LGS',
     title: 'LGS Şube Netlerini Aktar',
@@ -43,14 +46,15 @@
   } : requestedTool === 'yks' ? {
     kind: 'YKS',
     title: 'YKS Şube Netlerini Aktar',
-    description: 'Tek YKS raporundan TM, MF, TYT ve TS (Sözel) şube netlerini Sınıf Ders Netleri dosyasına aktar.',
-    heading: 'Kaynak YKS raporu',
-    help: 'Genel İstatistikler sayfası olan YKS raporu (.xlsx).',
-    guideSource: 'K12.net’ten indirdiğin YKS şube gelişim raporunu seç. Okul, sınav tarihi ve kullanılmayan ders sütunları dosyada kalabilir.',
+    description: 'Tek YKS raporundan ya da ayrı gelen 12. sınıf ve Mezun raporlarından TM, MF, TYT ve TS (Sözel) şube netlerini Sınıf Ders Netleri dosyasına aktar.',
+    heading: 'Kaynak YKS raporları',
+    help: 'Genel İstatistikler sayfası olan YKS raporu (.xlsx). Ayrı geliyorsa iki dosya ekleyebilirsin.',
+    guideSource: 'K12.net’ten indirdiğin YKS şube gelişim raporunu seç. 12. sınıf ve Mezunlar ayrı dosyalardaysa ikisini birlikte ekleyebilirsin.',
     guideTrial: 'Sınıf Ders Netleri Excel’ini seç ve hedef deneme numarasını gir. TYT ve AYT aynı satıra yazılır. Gerekirse AYT için ayrı bir satır seç.',
     guideExample: '12 TS-A → TS sekmesi → 4. deneme. TYT Felsefe ve AYT Felsefe Grubu ayrı sütunlara gider.'
   } : null;
   const kinds = tool ? [tool.kind] : ['YKS', 'LGS'];
+  const reportCount = () => kinds.reduce((total, kind) => total + reports[kind].length, 0);
   let targetMode = null;
   let loadingReports = false;
   let prepared = null;
@@ -66,7 +70,7 @@
     get('guide-source').textContent = tool.guideSource;
     get('guide-trial').textContent = tool.guideTrial;
     get('guide-example').textContent = tool.guideExample;
-    reportInput.multiple = false;
+    reportInput.multiple = tool.kind === 'YKS';
     document.querySelector('[data-tool="combined"]').removeAttribute('aria-current');
     document.querySelector(`[data-tool="${requestedTool}"]`).setAttribute('aria-current', 'page');
   }
@@ -93,17 +97,21 @@
   }
 
   function canPreview() {
-    return !loadingReports && reports.size > 0 && targetMode !== null && trialFieldsValid();
+    return !loadingReports && reportCount() > 0 && targetMode !== null && trialFieldsValid();
   }
 
   function trialFieldsValid() {
     return [...reportList.querySelectorAll('input[type="number"]:enabled')].every(input => input.validity.valid);
   }
 
-  function invalidate() {
+  function invalidate(keepOverwrite = false) {
     revision++;
     prepared = null;
     results.hidden = true;
+    if (!keepOverwrite) {
+      overwriteCheckbox.checked = false;
+      overwriteWrap.hidden = true;
+    }
     downloadStatus.textContent = '';
     downloadStatus.removeAttribute('data-error');
     preview.disabled = !canPreview();
@@ -111,7 +119,7 @@
   }
 
   function showReadiness() {
-    if (!reports.size) {
+    if (!reportCount()) {
       message(isMezunTransfer ? 'Önce 12-Mezun Şube Gelişim Raporu’nu seç.'
         : tool ? `Başlamak için ${tool.kind} raporunu seç.` : 'Başlamak için bir YKS veya LGS raporu seç.');
       return;
@@ -173,38 +181,68 @@
     }
   }
 
+  function scopeTag(kind, data) {
+    if (kind === 'LGS') return `LGS · ${data.classes.size} şube`;
+    const scope = engine.reportScope(data);
+    const label = scope.onlyMzn ? 'Mezun YKS' : scope.only12 ? '12. Sınıf YKS' : '12–Mezun YKS';
+    return `${label} · ${data.classes.size} şube`;
+  }
+
+  function combinedMeta(entries) {
+    const sessions = [];
+    const numbers = {};
+    for (const { data } of entries) {
+      for (const session of data.sessions) {
+        if (!sessions.includes(session)) sessions.push(session);
+        if (numbers[session] === undefined && data.numbers[session]) numbers[session] = data.numbers[session];
+      }
+    }
+    return { sessions, numbers };
+  }
+
   function renderReports(replaced) {
     const values = new Map([...reportList.querySelectorAll('input[type="number"]')].map(input => [input.name, input.value]));
     const separateAyt = reportList.querySelector('#separate-ayt')?.checked && !replaced.has('YKS');
     reportList.replaceChildren();
     for (const kind of kinds) {
-      const entry = reports.get(kind);
-      if (!entry) continue;
-      const row = get('report-row').content.cloneNode(true);
-      row.querySelector('strong').textContent = entry.file.name;
-      row.querySelector('small').textContent = `${kind} · ${entry.data.classes.size} şube`;
-      const remove = row.querySelector('button');
-      remove.setAttribute('aria-label', `${kind} raporunu kaldır`);
-      remove.addEventListener('click', () => {
-        if (loadingReports) return;
-        reports.delete(kind);
-        renderReports(new Set());
-        invalidate();
-        showReadiness();
-        reportDrop.focus();
+      const entries = reports[kind];
+      if (!entries.length) continue;
+      entries.forEach((entry, index) => {
+        const row = get('report-row').content.cloneNode(true);
+        row.querySelector('strong').textContent = entry.file.name;
+        row.querySelector('small').textContent = scopeTag(kind, entry.data);
+        const remove = row.querySelector('button');
+        remove.setAttribute('aria-label', `${entry.file.name} raporunu kaldır`);
+        remove.addEventListener('click', () => {
+          if (loadingReports) return;
+          reports[kind].splice(index, 1);
+          renderReports(new Set());
+          invalidate();
+          showReadiness();
+          reportDrop.focus();
+        });
+        if (index === entries.length - 1) {
+          appendTrialInputs(row.querySelector('.report-trials'), combinedMeta(entries), replaced.has(kind) ? new Map() : values, separateAyt);
+        }
+        reportList.append(row);
       });
-      appendTrialInputs(row.querySelector('.report-trials'), entry.data, replaced.has(kind) ? new Map() : values, separateAyt);
-      reportList.append(row);
     }
-    reportDrop.classList.toggle('has-file', reports.size > 0);
-    if (tool) {
-      get('report-title').textContent = reports.size ? 'Raporu değiştir' : 'Dosyaya göz at';
+    const count = reportCount();
+    reportDrop.classList.toggle('has-file', count > 0);
+    if (tool?.kind === 'LGS') {
+      get('report-title').textContent = count ? 'Raporu değiştir' : 'Dosyaya göz at';
       get('report-subtitle').textContent = 'veya Excel dosyasını buraya sürükle';
+    } else if (tool?.kind === 'YKS') {
+      get('report-title').textContent = count >= 2 ? 'İki YKS raporu seçili'
+        : count === 1 ? 'Tamamlayıcı rapor ekle (isteğe bağlı)' : 'Dosyalara göz at';
+      get('report-subtitle').textContent = count >= 2 ? 'Değiştirmek için yeni dosya sürükle veya seç'
+        : count === 1 ? 'ayrı gelen Mezun veya 12. sınıf raporu varsa buraya ekle'
+          : 'veya 12. sınıf ve Mezun Excel dosyalarını buraya sürükle';
     } else {
-      get('report-title').textContent = reports.size === 2 ? 'İki rapor da seçili'
-        : reports.size === 1 ? 'Diğer raporu ekle' : 'Dosyalara göz at';
-      get('report-subtitle').textContent = reports.size === 2 ? 'Değiştirmek için yükle veya sürükle'
-        : 'veya Excel dosyalarını buraya sürükle';
+      get('report-title').textContent = count >= 3 ? 'Raporlar seçili'
+        : count > 0 ? 'Başka rapor ekle' : 'Dosyalara göz at';
+      get('report-subtitle').textContent = count >= 3 ? 'Değiştirmek için yükle veya sürükle'
+        : 'YKS (12’ler / Mezun) ve LGS dosyalarını buraya sürükle';
     }
   }
 
@@ -218,9 +256,11 @@
 
   async function chooseReports(files) {
     if (loadingReports || !files.length) return;
-    if (files.length > kinds.length) {
-      message(tool ? `Bu ekranda bir ${tool.kind} raporu seçebilirsin.`
-        : 'Bir YKS ve bir LGS raporu seç. En fazla iki dosya ekleyebilirsin.', true);
+    const maxFiles = tool?.kind === 'LGS' ? 1 : tool?.kind === 'YKS' ? 2 : 3;
+    if (files.length > maxFiles) {
+      message(tool?.kind === 'LGS' ? 'Bu ekranda bir LGS raporu seçebilirsin.'
+        : tool?.kind === 'YKS' ? 'En fazla iki YKS raporu seçebilirsin (ör. 12. sınıf ve Mezun).'
+          : 'En fazla iki YKS (12’ler + Mezun) ve bir LGS raporu ekleyebilirsin.', true);
       return;
     }
     setLoading(true);
@@ -240,9 +280,35 @@
           throw new Error(`${file.name} — ${error.message}`);
         }
       }));
-      const replaced = new Set(selected.map(([kind]) => kind));
-      if (replaced.size !== selected.length) throw new Error('Aynı türden iki rapor seçildi. Bir YKS ve bir LGS raporu ekleyebilirsin.');
-      for (const [kind, entry] of selected) reports.set(kind, entry);
+      const byKind = { YKS: [], LGS: [] };
+      for (const [kind, entry] of selected) byKind[kind].push(entry);
+      if (byKind.LGS.length > 1) throw new Error('Birden fazla LGS raporu seçildi. Tek bir LGS raporu ekleyebilirsin.');
+      if (byKind.YKS.length > 2) throw new Error('En fazla iki YKS raporu ekleyebilirsin (ör. 12. sınıf ve Mezun).');
+      const replaced = new Set();
+      if (byKind.LGS.length) {
+        reports.LGS = byKind.LGS;
+        replaced.add('LGS');
+      }
+      if (byKind.YKS.length === 2) {
+        reports.YKS = byKind.YKS;
+        replaced.add('YKS');
+      } else if (byKind.YKS.length === 1) {
+        const entry = byKind.YKS[0];
+        const sameName = reports.YKS.findIndex(item => item.file.name === entry.file.name);
+        if (sameName >= 0) {
+          reports.YKS[sameName] = entry;
+        } else if (reports.YKS.length < 2) {
+          reports.YKS.push(entry);
+        } else {
+          const incoming = engine.reportScope(entry.data);
+          const sameScope = reports.YKS.findIndex(item => {
+            const s = engine.reportScope(item.data);
+            return (incoming.onlyMzn && s.onlyMzn) || (incoming.only12 && s.only12);
+          });
+          reports.YKS[sameScope >= 0 ? sameScope : reports.YKS.length - 1] = entry;
+        }
+        if (reports.YKS.length === 1) replaced.add('YKS');
+      }
       renderReports(replaced);
       showReadiness();
     } catch (error) {
@@ -336,10 +402,15 @@
     return section;
   }
 
-  function render(data, targetName, trialNumbers) {
+  function render(data, targetName, trialNumbers, overwrite) {
     const classes = new Set(data.changes.map(({ label }) => label));
     const subjects = new Set(data.changes.map(({ subject }) => subject));
-    get('summary').textContent = `${classes.size} şube · ${subjects.size} ders · ${data.changes.length} yeni net`;
+    const newCount = data.changes.length - (data.updated || 0);
+    const summaryParts = [`${classes.size} şube`, `${subjects.size} ders`];
+    if (newCount) summaryParts.push(`${newCount} yeni net`);
+    if (data.updated) summaryParts.push(`${data.updated} güncellenen net`);
+    if (!newCount && !data.updated) summaryParts.push('0 yeni net');
+    get('summary').textContent = summaryParts.join(' · ');
     get('preview-target').textContent = 'Hedef dosya · ' + targetName;
     const counts = [
       data.preserved ? `${data.preserved} dolu hücre korunacak` : '',
@@ -348,8 +419,27 @@
     ].filter(Boolean).join(' · ');
     get('preview-counts').textContent = counts;
     get('preview-counts').hidden = !counts;
+
+    const showOverwrite = overwrite ? data.updated > 0 : data.overwritable > 0;
+    overwriteWrap.hidden = !showOverwrite;
+    if (showOverwrite) {
+      overwriteLabel.textContent = overwrite
+        ? `Bu rapordaki şubelerin mevcut deneme netleri güncelleniyor (${data.updated} hücre)`
+        : `Bu rapordaki şubelerin mevcut deneme netlerini güncelle (${data.overwritable} hücre)`;
+    }
+
     const warnings = get('warnings');
     warnings.replaceChildren();
+    for (const note of data.resolutions || []) {
+      const item = document.createElement('li');
+      item.textContent = note;
+      warnings.append(item);
+    }
+    for (const { group, missing, total } of data.missingGroups || []) {
+      const item = document.createElement('li');
+      item.textContent = `Takip dosyasındaki ${missing}/${total} ${group} şubesi bu raporda yok. Ayrı bir ${group} raporu varsa yukarıya ekleyebilirsin.`;
+      warnings.append(item);
+    }
     for (const [label, values] of [
       ['Ana dosyada karşılığı bulunmayan şubeler', data.unmatched],
       ['Raporda karşılığı bulunmayan şubeler', data.missingClasses],
@@ -392,12 +482,11 @@
     results.hidden = false;
   }
 
-  get('transfer').addEventListener('submit', async event => {
-    event.preventDefault();
+  async function runPreview(overwrite = false, scroll = true) {
     if (!canPreview()) return;
-    invalidate();
+    invalidate(overwrite);
     const request = revision;
-    const currentReports = kinds.filter(kind => reports.has(kind)).map(kind => reports.get(kind).data);
+    const currentReports = kinds.flatMap(kind => reports[kind].map(entry => entry.data));
     const fields = reportList.querySelectorAll('input[type="number"]:enabled');
     const selected = Object.fromEntries([...fields].map(input => [input.name, input.valueAsNumber]));
     if (selected.AYT === undefined && currentReports.some(report => report.sessions.includes('AYT'))) selected.AYT = selected.TYT;
@@ -407,22 +496,33 @@
       const file = targetMode === 'file' ? target.files[0] : null;
       if (file && !/\.xlsx$/i.test(file.name)) throw new Error('Lütfen .xlsx uzantılı bir takip dosyası seç.');
       const targetBytes = file ? await file.arrayBuffer() : window.SinifNetleriTemplate();
-      const data = await engine.prepare(targetBytes, currentReports, selected);
+      const data = await engine.prepare(targetBytes, currentReports, selected, { overwrite });
       if (request !== revision) return;
       const exams = new Map(data.sections.map(({ session, trial }) => [session, trial]));
       const title = [...exams].map(([session, trial]) => `${session} ${trial}. Deneme`).join(' + ');
       const baseName = file ? file.name.replace(/\.xlsx$/i, '') : 'SINIF DERS NETLERİ';
       prepared = { ...data, filename: `${baseName} - ${title}.xlsx` };
-      render(prepared, file?.name || 'Yerleşik boş şablon', new Set(exams.values()));
+      render(prepared, file?.name || 'Yerleşik boş şablon', new Set(exams.values()), overwrite);
       message('Önizleme hazır.');
       setStep(1);
-      results.focus({ preventScroll: true });
-      results.scrollIntoView({ block: 'start' });
+      if (scroll) {
+        results.focus({ preventScroll: true });
+        results.scrollIntoView({ block: 'start' });
+      }
     } catch (error) {
       if (request === revision) message(error.message, true);
     } finally {
       if (request === revision) preview.disabled = !canPreview();
     }
+  }
+
+  get('transfer').addEventListener('submit', event => {
+    event.preventDefault();
+    runPreview(false, true);
+  });
+
+  overwriteCheckbox.addEventListener('change', () => {
+    runPreview(overwriteCheckbox.checked, false);
   });
 
   function download(blob, filename) {
