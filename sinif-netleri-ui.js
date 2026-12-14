@@ -21,7 +21,17 @@
   const format = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 6 });
   const reports = new Map();
   const requestedTool = new URLSearchParams(window.location.search).get('sinav');
-  const tool = requestedTool === 'lgs' ? {
+  const isMezunTransfer = requestedTool === '12-mezun';
+  const tool = isMezunTransfer ? {
+    kind: 'YKS',
+    title: '12–Mezun YKS Aktarımı',
+    description: 'K12.net’ten aldığın tek rapordaki TYT ve AYT netlerini kurum dosyasının TM, MF, TYT ve TS sekmelerinde seçtiğin denemeye yaz.',
+    heading: '12-Mezun Şube Gelişim Raporu',
+    help: 'K12.net’ten indirdiğin ham Excel dosyası.',
+    guideSource: '12-MEZUN ŞUBE GELİŞİM RAPORU.xlsx dosyasını yükle. Okul, sınav tarihi, Din Kültürü ve YKS toplamı gibi sütunları silmen gerekmez.',
+    guideTrial: 'Kurumun Sınıf Ders Netleri Excel’ini seç. Videodaki aktarım için rapor kartına 4 yaz. TYT ve AYT netleri seçtiğin aynı satıra gider.',
+    guideExample: '12 TS-A → TS → 4. deneme. Tarih-1, Tarih-2 ve Felsefe Grubu kendi sütunlarına gider.'
+  } : requestedTool === 'lgs' ? {
     kind: 'LGS',
     title: 'LGS Şube Netlerini Aktar',
     description: 'Rapordaki beş dersin şube netlerini, takip Excel’indeki LGS sekmesinde ilgili denemeye aktar.',
@@ -35,8 +45,8 @@
     title: 'YKS Şube Netlerini Aktar',
     description: 'Tek YKS raporundan TM, MF, TYT ve TS (Sözel) şube netlerini Sınıf Ders Netleri dosyasına aktar.',
     heading: 'Kaynak YKS raporu',
-    help: '12-Mezun Şube Gelişim Raporu (.xlsx).',
-    guideSource: 'K12.net’ten indirdiğin 12-Mezun Şube Gelişim Raporu’nu seç. Okul, sınav tarihi ve kullanılmayan ders sütunları dosyada kalabilir.',
+    help: 'Genel İstatistikler sayfası olan YKS raporu (.xlsx).',
+    guideSource: 'K12.net’ten indirdiğin YKS şube gelişim raporunu seç. Okul, sınav tarihi ve kullanılmayan ders sütunları dosyada kalabilir.',
     guideTrial: 'Sınıf Ders Netleri Excel’ini seç ve hedef deneme numarasını gir. TYT ve AYT aynı satıra yazılır. Gerekirse AYT için ayrı bir satır seç.',
     guideExample: '12 TS-A → TS sekmesi → 4. deneme. TYT Felsefe ve AYT Felsefe Grubu ayrı sütunlara gider.'
   } : null;
@@ -59,6 +69,13 @@
     reportInput.multiple = false;
     document.querySelector('[data-tool="combined"]').removeAttribute('aria-current');
     document.querySelector(`[data-tool="${requestedTool}"]`).setAttribute('aria-current', 'page');
+  }
+  if (isMezunTransfer) {
+    get('target-help').textContent = 'Dört YKS sekmesini içeren mevcut takip dosyanı yükle.';
+    get('target-picker-label').textContent = 'Sınıf Ders Netleri dosyasını seç';
+    get('target-picker-hint').textContent = 'Videoda SINIF DERS NETLERİ (2).xlsx kullanılıyor.';
+    get('guide-preview').textContent = 'TM, MF, TYT ve TS sekmelerine göz at. Uyarıları kontrol et. Excel’i indirip tarayıcının İndirilenler listesinden aç.';
+    chooseTemplate.hidden = templateDownload.hidden = true;
   }
 
   function message(value, error = false) {
@@ -95,11 +112,12 @@
 
   function showReadiness() {
     if (!reports.size) {
-      message(tool ? `Başlamak için ${tool.kind} raporunu seç.` : 'Başlamak için bir YKS veya LGS raporu seç.');
+      message(isMezunTransfer ? 'Önce 12-Mezun Şube Gelişim Raporu’nu seç.'
+        : tool ? `Başlamak için ${tool.kind} raporunu seç.` : 'Başlamak için bir YKS veya LGS raporu seç.');
       return;
     }
     if (!targetMode) {
-      message('Sınıf Ders Netleri dosyanı seç veya boş şablonla başla.');
+      message(isMezunTransfer ? 'Kurumun Sınıf Ders Netleri dosyasını seç.' : 'Sınıf Ders Netleri dosyanı seç veya boş şablonla başla.');
     } else {
       message(trialFieldsValid() ? 'Dosyalar ve deneme seçildi. Şimdi aktarılacak netlere göz at.'
         : 'Rapor kartındaki hedef deneme numarasını gir.');
@@ -109,6 +127,7 @@
   function appendTrialInputs(container, data, values, separateAyt) {
     const combinedYks = data.sessions.includes('TYT') && data.sessions.includes('AYT');
     for (const session of data.sessions) {
+      if (isMezunTransfer && combinedYks && session === 'AYT') continue;
       const wrapper = document.createElement('div');
       wrapper.className = 'trial';
       const label = document.createElement('label');
@@ -129,6 +148,9 @@
       hint.id = 'hint-' + session;
       input.setAttribute('aria-describedby', hint.id);
       hint.textContent = number ? `${session} ${number}. deneme bulundu.` : `${session} deneme numarasını gir.`;
+      if (isMezunTransfer && combinedYks) {
+        hint.textContent = 'Videodaki örnek için 4 yaz. TYT ve AYT bu satıra birlikte işlenir.';
+      }
       label.append(input);
       wrapper.append(label, hint);
       if (combinedYks && session === 'AYT') {
@@ -377,7 +399,7 @@
     const currentReports = kinds.filter(kind => reports.has(kind)).map(kind => reports.get(kind).data);
     const fields = reportList.querySelectorAll('input[type="number"]:enabled');
     const selected = Object.fromEntries([...fields].map(input => [input.name, input.valueAsNumber]));
-    if (get('trial-AYT')?.disabled) selected.AYT = selected.TYT;
+    if (selected.AYT === undefined && currentReports.some(report => report.sessions.includes('AYT'))) selected.AYT = selected.TYT;
     preview.disabled = true;
     message('Önizleme hazırlanıyor…');
     try {
@@ -438,6 +460,7 @@
   });
   renderReports(new Set());
   showReadiness();
-  for (const control of [target, reportInput, reportDrop, targetPicker, chooseTemplate, templateDownload]) control.disabled = false;
+  for (const control of [target, reportInput, reportDrop, targetPicker]) control.disabled = false;
+  chooseTemplate.disabled = templateDownload.disabled = isMezunTransfer;
   setStep(0);
 })();

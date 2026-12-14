@@ -206,5 +206,29 @@ const path = require('node:path');
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export').click()]);
     assert.equal(download.suggestedFilename(), 'SINIF DERS NETLERİ - TYT 4. Deneme + AYT 5. Deneme.xlsx');
     console.log('PASS shared and separate target trial selection and one Excel download');
+
+    const targetBytes = await page.evaluate(() => [...SinifNetleriTemplate()]);
+    await page.getByRole('link', {name:'12–Mezun YKS Aktarımı'}).click();
+    await page.getByRole('heading', {name:'12–Mezun YKS Aktarımı', exact:true}).waitFor();
+    assert.ok(await page.locator('#choose-template').isHidden());
+    await page.locator('#report').setInputFiles({
+      name: '12-MEZUN ŞUBE GELİŞİM RAPORU.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(transferResults.rawYks)
+    });
+    await page.locator('#trial-TYT').fill('4');
+    assert.equal(await page.locator('#separate-ayt').count(), 0);
+    assert.ok(await page.locator('#preview').isDisabled());
+    await page.locator('#target').setInputFiles({
+      name: 'SINIF DERS NETLERİ (2).xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(targetBytes)
+    });
+    await page.locator('#preview').click();
+    await page.locator('#results').waitFor();
+    assert.ok((await page.locator('.preview-group h3').allTextContents()).includes('TS · AYT 4. deneme'));
+    const [guidedDownload] = await Promise.all([page.waitForEvent('download'), page.locator('#export').click()]);
+    assert.equal(guidedDownload.suggestedFilename(), 'SINIF DERS NETLERİ (2) - TYT 4. Deneme + AYT 4. Deneme.xlsx');
+    console.log('PASS dedicated 12–Mezun navigation, required institution file and one shared trial');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -16,7 +16,9 @@ Import/export web uygulamasi. Kaynak SINIF DERS NETLERI.xlsx dosyasini yukleyin 
 
 Sol menüden **LGS Şube Netlerini Aktar** veya **YKS Şube Netlerini Aktar** ekranını açın. **Mevcut dosyamı güncelle** ile önceki denemeleri koruyun veya **Boş şablonla başla** ile yeni bir takip dosyası oluşturun. Deneme satırını rapor kartından seçin. Birleşik YKS raporunda TYT ve AYT aynı hedef satıra aktarılır. **AYT için ayrı deneme satırı seç** ile iki oturum için farklı satırlar kullanılabilir. Önizlemede her şubenin aktarılacak ders netleri bir satırda gösterilir ve eşleşmeyen şubeler listelenir. İndirilen Excel dosyasının adı aktarılan denemeyi içerir.
 
-YKS ekranı, ham 12-Mezun Şube Gelişim Raporu’ndaki netleri tek dosyanın **TM, MF, TYT ve TS (Sözel)** sekmelerine aktarır. Yerleşik şablon TS sekmesini içerir. Kendi takip dosyanızda TS yoksa önizleme bunu bildirir, diğer sekmeler aktarılabilir.
+**12–Mezun YKS Aktarımı** ekranı, videodaki iki dosyayla çalışmak için ayrı bir giriş sağlar. K12.net’ten indirilen **12-MEZUN ŞUBE GELİŞİM RAPORU.xlsx** dosyasını ve kurumun mevcut **Sınıf Ders Netleri** dosyasını seçin. TYT ve AYT netleri **TM, MF, TYT ve TS (Sözel)** sekmelerinde seçilen ortak deneme satırına yazılır. Videodaki örnekte hedef 4. denemedir.
+
+Genel **YKS Şube Netlerini Aktar** ekranında boş şablon ve ayrı TYT/AYT satırı seçenekleri de kullanılabilir. Yerleşik şablon TS sekmesini içerir. Kendi takip dosyanızda TS yoksa önizleme bunu bildirir, diğer sekmeler aktarılabilir.
 
 **İki raporu birlikte aktar** bağlantısı, bir YKS ve bir LGS raporunu tek Excel dosyasına işler.
 

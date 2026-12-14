@@ -19,6 +19,7 @@
       <p class="tool-nav-heading">Şube netleri</p>
       <a href="sinif-netleri.html?sinav=lgs" data-tool="lgs"><span class="nav-icon" aria-hidden="true">↓</span>LGS Şube Netlerini Aktar</a>
       <a href="sinif-netleri.html?sinav=yks" data-tool="yks"><span class="nav-icon" aria-hidden="true">↓</span>YKS Şube Netlerini Aktar</a>
+      <a href="sinif-netleri.html?sinav=12-mezun" data-tool="12-mezun"><span class="nav-icon" aria-hidden="true">↓</span>12–Mezun YKS Aktarımı</a>
       <p class="tool-nav-heading">Ders tablosu</p>
       <a href="index.html"><span class="nav-icon" aria-hidden="true">▤</span>YKS Ders Tablosu Hazırla</a>
       <a class="tool-nav-combined" href="sinif-netleri.html" data-tool="combined" aria-current="page"><span class="nav-icon" aria-hidden="true">⇄</span>İki raporu birlikte aktar</a>
@@ -68,13 +69,13 @@
         <article class="upload-card target-card">
           <div class="card-heading">
             <span class="card-number" aria-hidden="true">2</span>
-            <div><h2>Kurumun takip Excel’i</h2><p>Netlerin yazılacağı Sınıf Ders Netleri dosyası.</p></div>
+            <div><h2>Kurumun takip Excel’i</h2><p id="target-help">Netlerin yazılacağı Sınıf Ders Netleri dosyası.</p></div>
           </div>
           <input type="file" id="target" accept=".xlsx" hidden disabled>
           <div class="target-options">
             <button class="target-option" id="choose-target" type="button" aria-pressed="false" disabled>
-              <strong>Mevcut dosyamı güncelle</strong>
-              <small>Kurumda kullandığın .xlsx dosyasını seç.</small>
+              <strong id="target-picker-label">Mevcut dosyamı güncelle</strong>
+              <small id="target-picker-hint">Kurumda kullandığın .xlsx dosyasını seç.</small>
             </button>
             <button class="target-option" id="choose-template" type="button" aria-pressed="false" disabled>
               <strong>Boş şablonla başla</strong>
@@ -112,7 +113,7 @@
       <ol class="guide-steps">
         <li><strong>Raporu olduğu gibi yükle</strong><p id="guide-source">K12.net’ten indirdiğin YKS ve LGS raporlarını ekle. Excel’de sütun silmene gerek yok.</p></li>
         <li><strong>Hedefi ve denemeyi belirle</strong><p id="guide-trial">Takip Excel’ini seç. Rapor kartında her sınav için netlerin hangi deneme satırına yazılacağını kontrol et.</p></li>
-        <li><strong>Önizle ve indir</strong><p>Şube ve dersleri karşılaştır. Uyarıları kontrol ettikten sonra Excel’i indir ve tarayıcının İndirilenler listesinden aç.</p></li>
+        <li><strong>Önizle ve indir</strong><p id="guide-preview">Şube ve dersleri karşılaştır. Uyarıları kontrol ettikten sonra Excel’i indir ve tarayıcının İndirilenler listesinden aç.</p></li>
       </ol>
       <div class="guide-example"><strong>Aktarım örneği</strong><p id="guide-example">YKS ve LGS raporları → aynı Sınıf Ders Netleri Excel’i</p></div>
     </aside>
