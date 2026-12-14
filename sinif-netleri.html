@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>YKS / LGS Net Aktarımı · Sahizer Tools</title>
-  <link rel="stylesheet" href="tools-nav.css">
-  <link rel="stylesheet" href="transfer-layout.css">
+  <title>Şube Netlerini Aktar · Sahizer</title>
+  <link rel="stylesheet" href="studio.css">
   <script src="jszip.min.js" defer></script>
   <script src="workbook.js" defer></script>
   <script src="sinif-netleri-engine.js" defer></script>
@@ -13,140 +12,223 @@
   <script src="sinif-netleri-ui.js" defer></script>
 </head>
 <body>
-  <header class="tool-sidebar">
-    <a class="tool-brand" href="index.html"><span class="brand-mark" aria-hidden="true">S</span> Sahizer</a>
-    <nav class="tool-nav" aria-label="Excel araçları">
-      <p class="tool-nav-heading">Şube netleri</p>
-      <a href="sinif-netleri.html?sinav=lgs" data-tool="lgs"><span class="nav-icon" aria-hidden="true">↓</span>LGS Şube Netlerini Aktar</a>
-      <a href="sinif-netleri.html?sinav=12-mezun" data-tool="12-mezun"><span class="nav-icon" aria-hidden="true">↓</span>12–Mezun YKS Aktarımı</a>
-      <p class="tool-nav-heading">Ders tablosu</p>
-      <a href="index.html"><span class="nav-icon" aria-hidden="true">▤</span>YKS Ders Tablosu Hazırla</a>
-      <a class="tool-nav-combined" href="sinif-netleri.html" data-tool="combined" aria-current="page"><span class="nav-icon" aria-hidden="true">⇄</span>YKS ve LGS birlikte aktar</a>
-    </nav>
-  </header>
-  <main class="content class-transfer">
-    <noscript>Excel aktarımı için tarayıcında JavaScript’i etkinleştir.</noscript>
-    <section class="hero">
-      <h1 id="tool-title">YKS ve LGS Net Aktarımı</h1>
-      <p class="hero-description" id="tool-description">YKS ve LGS sınav raporlarındaki şube netlerini aynı Sınıf Ders Netleri dosyasına işle.</p>
-      <a class="guide-link" href="#kilavuz">Uygulama rehberi ↓</a>
-      <div class="steps" aria-label="Aktarım adımları">
-        <span class="step active"><b>1</b> Dosyaları seç</span><span class="step-line"></span>
-        <span class="step"><b>2</b> Önizlemeyi kontrol et</span><span class="step-line"></span>
-        <span class="step"><b>3</b> Excel’i indir</span>
-      </div>
-    </section>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="sinif-netleri.html">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>Sahizer</span>
+        <span class="brand-badge">Excel Stüdyosu</span>
+      </a>
 
-    <div class="workspace">
-    <form id="transfer" class="workspace-body">
-      <section class="transfer-grid" aria-label="Excel dosyaları">
-        <article class="upload-card">
-          <div class="card-heading">
-            <span class="card-number" aria-hidden="true">1</span>
-            <div><h2 id="report-heading">Kaynak sınav raporları</h2><p id="report-help">K12.net’ten aldığın YKS ve LGS şube raporları.</p></div>
+      <nav class="tool-switcher" aria-label="Araç seçimi">
+        <a href="sinif-netleri.html" aria-current="page">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          Şube Netlerini Aktar
+        </a>
+        <a href="index.html">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>
+          YKS Ders Tablosu
+        </a>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" class="help-trigger" id="toggle-guide" aria-expanded="false" aria-controls="guide-drawer">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5M12 16.5h.01"/></svg>
+          Nasıl çalışır?
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <section class="guide-drawer" id="guide-drawer" hidden aria-label="Hızlı kullanım rehberi">
+    <div class="guide-drawer-inner">
+      <div class="guide-item">
+        <span class="guide-num">1</span>
+        <div>
+          <strong>K12.net raporunu olduğu gibi bırak</strong>
+          <p id="guide-source">12–Mezun birleşik raporunu, ayrı 12. sınıf ve Mezun raporlarını ya da 8. sınıf LGS raporunu sürükle. Sütun silmene gerek yok.</p>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-num">2</span>
+        <div>
+          <strong>Deneme satırını ve hedef Excel’i seç</strong>
+          <p id="guide-trial">Kurumun mevcut Sınıf Ders Netleri dosyasını seç (veya boş şablonla başla) ve netlerin yazılacağı deneme numarasını işaretle.</p>
+        </div>
+      </div>
+      <div class="guide-item">
+        <span class="guide-num">3</span>
+        <div>
+          <strong>Sekmelerden kontrol et ve indir</strong>
+          <p id="guide-preview">TM, MF, TYT, TS ve LGS sekmelerini tek tıkla incele. Tüm netler 2 basamağa yuvarlanmış ve biçimi korunmuş olarak indirilir.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main class="shell">
+    <noscript>Excel aktarımı için tarayıcında JavaScript’i etkinleştir.</noscript>
+
+    <header class="page-head">
+      <div>
+        <h1 id="tool-title">Şube Netlerini Aktar</h1>
+        <p id="tool-description">K12.net sınav raporlarını kurumun Sınıf Ders Netleri takip dosyasına otomatik eşleştir ve işle.</p>
+      </div>
+      <nav class="mode-pills" aria-label="Sınav filtresi">
+        <a class="mode-pill" href="sinif-netleri.html" data-tool="combined" aria-current="true">Tümü (YKS + LGS)</a>
+        <a class="mode-pill" href="sinif-netleri.html?sinav=12-mezun" data-tool="12-mezun" aria-label="12–Mezun YKS Aktarımı">12–Mezun YKS</a>
+        <a class="mode-pill" href="sinif-netleri.html?sinav=lgs" data-tool="lgs">LGS</a>
+      </nav>
+    </header>
+
+    <form id="transfer">
+      <section class="setup-grid" aria-label="Dosya ve deneme seçimi">
+        <!-- STEP 1: SOURCE REPORTS -->
+        <article class="panel" id="source-panel">
+          <div class="panel-head">
+            <div class="panel-title">
+              <span class="step-chip">1</span>
+              <h2 id="report-heading">K12.net Sınav Raporları</h2>
+            </div>
           </div>
+          <p class="panel-sub" id="report-help">Birleşik rapor veya ayrı gelen 12. sınıf, Mezun ve LGS raporları (.xlsx).</p>
+
           <input type="file" id="report" accept=".xlsx" multiple hidden disabled>
-          <div id="report-list" aria-label="Seçili raporlar"></div>
-          <button type="button" id="report-drop" class="drop-area" disabled>
-            <span class="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0 4 4m-4-4-4 4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
-            <strong id="report-title">Dosyalara göz at</strong>
-            <span id="report-subtitle">veya Excel dosyalarını buraya sürükle</span>
-            <span class="file-extension">.XLSX <i></i> DOSYA BAŞINA 15 MB</span>
+          <div id="report-list" class="file-stack" aria-label="Seçili raporlar"></div>
+
+          <button type="button" id="report-drop" class="dropzone" disabled>
+            <span class="dropzone-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0 4 4m-4-4-4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            </span>
+            <strong id="report-title">Rapor dosyalarını seç veya sürükle</strong>
+            <span id="report-subtitle">12. sınıf, Mezun ve LGS otomatik algılanır</span>
           </button>
+
+          <div id="trials-container" class="trial-bar" hidden></div>
+
           <template id="report-row">
-            <div class="report-entry">
-              <div class="file-summary">
-                <div class="file-summary-icon" aria-hidden="true">XL</div>
-                <div class="file-meta report-file-name"><strong></strong><small></small></div>
-                <button type="button" class="icon-button" title="Kaldır">×</button>
+            <div class="file-row report-entry">
+              <div class="file-badge" aria-hidden="true">XLS</div>
+              <div class="file-info">
+                <strong></strong>
+                <div class="file-tags">
+                  <span class="scope-pill"></span>
+                  <span class="file-meta-text"></span>
+                </div>
               </div>
-              <div class="report-trials"></div>
+              <button type="button" class="btn-icon" title="Kaldır">×</button>
             </div>
           </template>
         </article>
 
-        <article class="upload-card target-card" id="target-card">
-          <div class="card-heading">
-            <span class="card-number" aria-hidden="true">2</span>
-            <div><h2>Kurumun takip Excel’i</h2><p id="target-help">Netlerin yazılacağı Sınıf Ders Netleri dosyası.</p></div>
+        <!-- STEP 2: TARGET WORKBOOK -->
+        <article class="panel" id="target-card">
+          <div class="panel-head">
+            <div class="panel-title">
+              <span class="step-chip">2</span>
+              <h2>Kurum Takip Excel’i</h2>
+            </div>
           </div>
+          <p class="panel-sub" id="target-help">Netlerin işleneceği Sınıf Ders Netleri dosyasını seç veya boş şablon kullan.</p>
+
           <input type="file" id="target" accept=".xlsx" hidden disabled>
-          <div class="target-options">
-            <button class="target-option" id="choose-target" type="button" aria-pressed="false" disabled>
-              <strong id="target-picker-label">Mevcut dosyamı güncelle</strong>
-              <small id="target-picker-hint">Kurumda kullandığın .xlsx dosyasını seç veya bu karta sürükle.</small>
+
+          <div class="target-switch" role="group" aria-label="Hedef dosya seçimi">
+            <button type="button" class="target-tab" id="choose-target" aria-pressed="false" disabled>
+              <strong id="target-picker-label">Mevcut dosyayı güncelle</strong>
+              <small id="target-picker-hint">Dosya seç veya bu karta sürükle</small>
             </button>
-            <button class="target-option" id="choose-template" type="button" aria-pressed="false" disabled>
+            <button type="button" class="target-tab" id="choose-template" aria-pressed="false" disabled>
               <strong>Boş şablonla başla</strong>
-              <small>Önceki denemelerin yoksa bu seçeneği kullan.</small>
+              <small>Hazır Sınıf Ders Netleri şablonu</small>
             </button>
           </div>
-          <div class="template-display" id="selected-target" hidden aria-live="polite">
-            <span class="template-label"><small>Seçili hedef</small><strong id="target-title"></strong></span>
-            <span class="template-check" aria-hidden="true">✓</span>
+
+          <div class="target-box">
+            <div class="selected-file-card" id="selected-target" hidden aria-live="polite">
+              <div class="selected-file-meta">
+                <small id="target-badge">Seçili hedef</small>
+                <strong id="target-title"></strong>
+              </div>
+              <button type="button" class="link-btn" id="replace-target" hidden>Değiştir</button>
+            </div>
           </div>
-          <div class="target-actions">
-            <button class="text-button" id="replace-target" type="button" hidden>
-              Dosyayı değiştir
-            </button>
-            <button class="text-button secondary" id="download-template" type="button" disabled>
+
+          <div class="panel-footer">
+            <span class="trial-hint">Dolu hücreler korunur, netler 2 basamağa yuvarlanır.</span>
+            <button type="button" class="link-btn" id="download-template" disabled>
+              <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg>
               Boş şablonu indir
             </button>
           </div>
         </article>
       </section>
 
-      <section class="execute-card" aria-label="Aktarım işlemi">
-        <div class="execute-text">
-          <div class="execute-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 7h13m0 0-4-4m4 4-4 4M20 17H7m0 0 4-4m-4 4 4 4"/></svg></div>
-          <div><h3>Aktarımdan önce kontrol</h3><p id="status" role="status">Başlamak için bir YKS veya LGS raporu seç.</p></div>
+      <div class="status-strip" id="status-strip">
+        <div class="status-left">
+          <span class="status-dot" aria-hidden="true"></span>
+          <p class="status-text" id="status" role="status">Başlamak için K12.net sınav raporunu yükle.</p>
         </div>
-        <div class="execute-buttons">
-          <button type="submit" class="button-primary" id="preview" disabled>Aktarımı önizle <span aria-hidden="true">→</span></button>
+        <div class="status-actions">
+          <button type="button" class="btn-ghost" id="clear-all" hidden>Temizle</button>
+          <button type="submit" class="btn-primary" id="preview" disabled>Aktarımı önizle</button>
         </div>
-      </section>
-      <div class="error-box" id="transfer-error" role="alert" hidden><strong>Aktarım yapılamadı</strong><span id="error-message"></span></div>
-    </form>
-    <aside class="guide" id="kilavuz" aria-labelledby="guide-title">
-      <h2 id="guide-title">Uygulama rehberi</h2>
-      <ol class="guide-steps">
-        <li><strong>Raporu olduğu gibi yükle</strong><p id="guide-source">K12.net’ten indirdiğin YKS ve LGS raporlarını ekle. Excel’de sütun silmene gerek yok.</p></li>
-        <li><strong>Hedefi ve denemeyi belirle</strong><p id="guide-trial">Takip Excel’ini seç. Rapor kartında her sınav için netlerin hangi deneme satırına yazılacağını kontrol et.</p></li>
-        <li><strong>Önizle ve indir</strong><p id="guide-preview">Şube ve dersleri karşılaştır. Uyarıları kontrol ettikten sonra Excel’i indir ve tarayıcının İndirilenler listesinden aç.</p></li>
-      </ol>
-      <div class="guide-example"><strong>Aktarım örneği</strong><p id="guide-example">YKS ve LGS raporları → aynı Sınıf Ders Netleri Excel’i</p></div>
-    </aside>
-    </div>
-
-    <section id="results" class="results" tabindex="-1" hidden aria-labelledby="results-title">
-      <div class="results-sticky">
-        <div class="results-heading">
-          <div>
-            <h2 id="results-title">Aktarım önizlemesi</h2>
-            <p id="summary"></p>
-            <p id="preview-target"></p>
-            <p id="preview-counts"></p>
-          </div>
-          <div class="download-actions" id="download-actions">
-          <button class="button-export" type="button" id="export">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg> <span id="export-label">Excel’i indir</span>
-          </button>
-          <small id="export-filename"></small>
-          </div>
-        </div>
-        <nav id="preview-nav" class="preview-nav" aria-label="Önizlemedeki Excel sekmeleri" hidden></nav>
       </div>
-      <p class="result-instructions">Tablo başlığındaki sekme ve deneme numarasını kontrol et. Her satır, o şubeye yazılacak yeni netleri gösterir. Önceki netler yerinde kalır.</p>
-      <label class="trial-option overwrite-option" id="overwrite-wrap" hidden>
-        <input type="checkbox" id="overwrite-existing">
-        <span id="overwrite-label"></span>
-      </label>
-      <p id="download-status" role="status"></p>
-      <ul id="warnings" class="warning-box" hidden></ul>
-      <p class="target-help" id="preview-legend" hidden>— işaretli hücrelere yeni değer yazılmayacak.</p>
-      <div id="changes-table"></div>
+
+      <div class="alert-error" id="transfer-error" role="alert" hidden>
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/></svg>
+        <span id="error-message"></span>
+      </div>
+    </form>
+
+    <!-- STEP 3: UNIFIED PREVIEW & DOWNLOAD -->
+    <section id="results" class="workspace-results" tabindex="-1" hidden aria-labelledby="results-title">
+      <div class="results-topbar">
+        <div class="results-main-row">
+          <div class="results-title-group">
+            <div class="results-title-line">
+              <h2 id="results-title">Aktarım Önizlemesi</h2>
+              <div class="metric-pills" id="metric-pills"></div>
+            </div>
+            <p class="results-meta" id="summary"></p>
+          </div>
+
+          <div class="export-group" id="download-actions">
+            <button type="button" class="btn-emerald" id="export">
+              <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              <span id="export-label">Excel’i indir</span>
+            </button>
+            <small id="export-filename"></small>
+          </div>
+        </div>
+
+        <div class="results-controls-row">
+          <div class="sheet-tabs" id="preview-nav" role="tablist" aria-label="Excel sekmeleri"></div>
+          <label class="search-field">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4.5 4.5"/></svg>
+            <input type="search" id="preview-search" placeholder="Şube ara (ör. 12 TM, Mezun)..." aria-label="Şube ara">
+          </label>
+        </div>
+      </div>
+
+      <div class="results-notices">
+        <div class="overwrite-banner" id="overwrite-wrap" hidden>
+          <label>
+            <input type="checkbox" id="overwrite-existing">
+            <span id="overwrite-label"></span>
+          </label>
+        </div>
+        <p class="toast-msg" id="download-status" role="status"></p>
+        <ul id="warnings" class="alert-warning" hidden></ul>
+        <p class="legend-note" id="preview-legend" hidden></p>
+      </div>
+
+      <div class="tables-container" id="changes-table"></div>
     </section>
   </main>
-  <footer class="footer"><span>Excel dosyaları tarayıcıda işlenir.</span></footer>
+
+  <footer class="app-footer">
+    Tüm Excel işlemleri tarayıcında yerel olarak yapılır; hiçbir dosya sunucuya gönderilmez.
+  </footer>
 </body>
 </html>
