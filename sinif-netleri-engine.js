@@ -284,7 +284,7 @@
                 if (overwrite) {
                   updates.set(cell, value);
                   updated++;
-                  const change = { sheet: name, label, session, trial, subject, cell, value, replaced: true };
+                  const change = { sheet: name, label, session, trial, subject, cell, value, replaced: true, previous: currentRounded };
                   changes.push(change);
                   sectionChanges.push(change);
                   continue;

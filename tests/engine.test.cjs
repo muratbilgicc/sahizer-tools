@@ -273,7 +273,8 @@ const path = require('node:path');
     const targetBytes = await page.evaluate(() => [...SinifNetleriTemplate()]);
     await page.getByRole('link', {name:'12–Mezun YKS Aktarımı'}).click();
     await page.getByRole('heading', {name:'12–Mezun YKS Aktarımı', exact:true}).waitFor();
-    assert.ok(await page.locator('#choose-template').isHidden());
+    assert.ok(await page.locator('#choose-template').isVisible());
+    assert.ok(await page.locator('#choose-template').isEnabled());
     await page.locator('#report').setInputFiles({
       name: '12-MEZUN ŞUBE GELİŞİM RAPORU.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -305,6 +306,7 @@ const path = require('node:path');
     await page.locator('#preview').click();
     await page.locator('#results').waitFor();
     assert.ok((await page.locator('#warnings').textContent()).includes('Mezun raporu kullanılacak'));
-    console.log('PASS UI dual 12 + Mezun YKS report upload and conflict note');
+    assert.ok((await page.locator('#report-list').textContent()).includes('Mezun'));
+    console.log('PASS UI dual 12 + Mezun YKS report upload, template access and conflict note');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

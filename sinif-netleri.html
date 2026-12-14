@@ -18,11 +18,10 @@
     <nav class="tool-nav" aria-label="Excel araçları">
       <p class="tool-nav-heading">Şube netleri</p>
       <a href="sinif-netleri.html?sinav=lgs" data-tool="lgs"><span class="nav-icon" aria-hidden="true">↓</span>LGS Şube Netlerini Aktar</a>
-      <a href="sinif-netleri.html?sinav=yks" data-tool="yks"><span class="nav-icon" aria-hidden="true">↓</span>YKS Şube Netlerini Aktar</a>
       <a href="sinif-netleri.html?sinav=12-mezun" data-tool="12-mezun"><span class="nav-icon" aria-hidden="true">↓</span>12–Mezun YKS Aktarımı</a>
       <p class="tool-nav-heading">Ders tablosu</p>
       <a href="index.html"><span class="nav-icon" aria-hidden="true">▤</span>YKS Ders Tablosu Hazırla</a>
-      <a class="tool-nav-combined" href="sinif-netleri.html" data-tool="combined" aria-current="page"><span class="nav-icon" aria-hidden="true">⇄</span>İki raporu birlikte aktar</a>
+      <a class="tool-nav-combined" href="sinif-netleri.html" data-tool="combined" aria-current="page"><span class="nav-icon" aria-hidden="true">⇄</span>YKS ve LGS birlikte aktar</a>
     </nav>
   </header>
   <main class="content class-transfer">
@@ -66,7 +65,7 @@
           </template>
         </article>
 
-        <article class="upload-card target-card">
+        <article class="upload-card target-card" id="target-card">
           <div class="card-heading">
             <span class="card-number" aria-hidden="true">2</span>
             <div><h2>Kurumun takip Excel’i</h2><p id="target-help">Netlerin yazılacağı Sınıf Ders Netleri dosyası.</p></div>
@@ -75,7 +74,7 @@
           <div class="target-options">
             <button class="target-option" id="choose-target" type="button" aria-pressed="false" disabled>
               <strong id="target-picker-label">Mevcut dosyamı güncelle</strong>
-              <small id="target-picker-hint">Kurumda kullandığın .xlsx dosyasını seç.</small>
+              <small id="target-picker-hint">Kurumda kullandığın .xlsx dosyasını seç veya bu karta sürükle.</small>
             </button>
             <button class="target-option" id="choose-template" type="button" aria-pressed="false" disabled>
               <strong>Boş şablonla başla</strong>
@@ -120,19 +119,22 @@
     </div>
 
     <section id="results" class="results" tabindex="-1" hidden aria-labelledby="results-title">
-      <div class="results-heading">
-        <div>
-          <h2 id="results-title">Aktarım önizlemesi</h2>
-          <p id="summary"></p>
-          <p id="preview-target"></p>
-          <p id="preview-counts"></p>
+      <div class="results-sticky">
+        <div class="results-heading">
+          <div>
+            <h2 id="results-title">Aktarım önizlemesi</h2>
+            <p id="summary"></p>
+            <p id="preview-target"></p>
+            <p id="preview-counts"></p>
+          </div>
+          <div class="download-actions" id="download-actions">
+          <button class="button-export" type="button" id="export">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg> <span id="export-label">Excel’i indir</span>
+          </button>
+          <small id="export-filename"></small>
+          </div>
         </div>
-        <div class="download-actions" id="download-actions">
-        <button class="button-export" type="button" id="export">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg> <span id="export-label">Excel’i indir</span>
-        </button>
-        <small id="export-filename"></small>
-        </div>
+        <nav id="preview-nav" class="preview-nav" aria-label="Önizlemedeki Excel sekmeleri" hidden></nav>
       </div>
       <p class="result-instructions">Tablo başlığındaki sekme ve deneme numarasını kontrol et. Her satır, o şubeye yazılacak yeni netleri gösterir. Önceki netler yerinde kalır.</p>
       <label class="trial-option overwrite-option" id="overwrite-wrap" hidden>
@@ -141,7 +143,6 @@
       </label>
       <p id="download-status" role="status"></p>
       <ul id="warnings" class="warning-box" hidden></ul>
-      <nav id="preview-nav" class="preview-nav" aria-label="Önizlemedeki Excel sekmeleri" hidden></nav>
       <p class="target-help" id="preview-legend" hidden>— işaretli hücrelere yeni değer yazılmayacak.</p>
       <div id="changes-table"></div>
     </section>

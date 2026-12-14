@@ -4,6 +4,7 @@
   const engine = window.SinifNetleriEngine;
   const get = id => document.getElementById(id);
   const target = get('target');
+  const targetCard = get('target-card');
   const reportInput = get('report');
   const reportDrop = get('report-drop');
   const targetPicker = get('choose-target');
@@ -21,7 +22,7 @@
   const errorBox = get('transfer-error');
   const workbookType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const downloadStatus = get('download-status');
-  const format = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
+  const format = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const reports = { YKS: [], LGS: [] };
   const requestedTool = new URLSearchParams(window.location.search).get('sinav');
   const isMezunTransfer = requestedTool === '12-mezun';
@@ -32,7 +33,7 @@
     heading: '12-Mezun Şube Gelişim Raporu',
     help: 'K12.net’ten indirdiğin ham Excel dosyası (ayrı geliyorsa 12’ler ve Mezunlar birlikte seçilebilir).',
     guideSource: '12-MEZUN ŞUBE GELİŞİM RAPORU.xlsx dosyasını yükle. Mezunlar ayrı rapordaysa ikinci dosyayı da ekleyebilirsin; gereksiz sütunları silmen gerekmez.',
-    guideTrial: 'Kurumun Sınıf Ders Netleri Excel’ini seç. Videodaki aktarım için rapor kartına 4 yaz. TYT ve AYT netleri seçtiğin aynı satıra gider.',
+    guideTrial: 'Kurumun Sınıf Ders Netleri Excel’ini seç veya boş şablonla başla. Hedef deneme numarasını gir; TYT ve AYT netleri seçtiğin aynı satıra gider.',
     guideExample: '12 TS-A → TS → 4. deneme. 12’ler ve Mezunlar ayrı rapordaysa iki dosya otomatik birleştirilir.'
   } : requestedTool === 'lgs' ? {
     kind: 'LGS',
@@ -56,6 +57,7 @@
   const kinds = tool ? [tool.kind] : ['YKS', 'LGS'];
   const reportCount = () => kinds.reduce((total, kind) => total + reports[kind].length, 0);
   let targetMode = null;
+  let targetFile = null;
   let loadingReports = false;
   let prepared = null;
   let revision = 0;
@@ -72,14 +74,15 @@
     get('guide-example').textContent = tool.guideExample;
     reportInput.multiple = tool.kind === 'YKS';
     document.querySelector('[data-tool="combined"]').removeAttribute('aria-current');
-    document.querySelector(`[data-tool="${requestedTool}"]`).setAttribute('aria-current', 'page');
+    const navLink = document.querySelector(`[data-tool="${requestedTool}"]`)
+      || document.querySelector('[data-tool="12-mezun"]');
+    if (navLink) navLink.setAttribute('aria-current', 'page');
   }
   if (isMezunTransfer) {
-    get('target-help').textContent = 'Dört YKS sekmesini içeren mevcut takip dosyanı yükle.';
+    get('target-help').textContent = 'Dört YKS sekmesini içeren mevcut takip dosyanı yükle veya boş şablonla başla.';
     get('target-picker-label').textContent = 'Sınıf Ders Netleri dosyasını seç';
-    get('target-picker-hint').textContent = 'Videoda SINIF DERS NETLERİ (2).xlsx kullanılıyor.';
+    get('target-picker-hint').textContent = 'Kurumda kullandığın .xlsx dosyasını seç veya bu karta sürükle.';
     get('guide-preview').textContent = 'TM, MF, TYT ve TS sekmelerine göz at. Uyarıları kontrol et. Excel’i indirip tarayıcının İndirilenler listesinden aç.';
-    chooseTemplate.hidden = templateDownload.hidden = true;
   }
 
   function message(value, error = false) {
@@ -125,7 +128,7 @@
       return;
     }
     if (!targetMode) {
-      message(isMezunTransfer ? 'Kurumun Sınıf Ders Netleri dosyasını seç.' : 'Sınıf Ders Netleri dosyanı seç veya boş şablonla başla.');
+      message('Sınıf Ders Netleri dosyanı seç, sürükle veya boş şablonla başla.');
     } else {
       message(trialFieldsValid() ? 'Dosyalar ve deneme seçildi. Şimdi aktarılacak netlere göz at.'
         : 'Rapor kartındaki hedef deneme numarasını gir.');
@@ -157,7 +160,7 @@
       input.setAttribute('aria-describedby', hint.id);
       hint.textContent = number ? `${session} ${number}. deneme bulundu.` : `${session} deneme numarasını gir.`;
       if (isMezunTransfer && combinedYks) {
-        hint.textContent = 'Videodaki örnek için 4 yaz. TYT ve AYT bu satıra birlikte işlenir.';
+        hint.textContent = 'TYT ve AYT netleri seçtiğin bu deneme satırına birlikte işlenir.';
       }
       label.append(input);
       wrapper.append(label, hint);
@@ -184,8 +187,9 @@
   function scopeTag(kind, data) {
     if (kind === 'LGS') return `LGS · ${data.classes.size} şube`;
     const scope = engine.reportScope(data);
-    const label = scope.onlyMzn ? 'Mezun YKS' : scope.only12 ? '12. Sınıf YKS' : '12–Mezun YKS';
-    return `${label} · ${data.classes.size} şube`;
+    if (scope.onlyMzn) return `Mezun YKS · ${scope.countMzn} Mezun şubesi`;
+    if (scope.only12) return `12. Sınıf YKS · ${scope.count12} adet 12. sınıf`;
+    return `12–Mezun YKS · ${scope.count12} adet 12. sınıf · ${scope.countMzn} Mezun`;
   }
 
   function combinedMeta(entries) {
@@ -332,10 +336,11 @@
     });
   }
 
-  function selectTarget(mode) {
+  function selectTarget(mode, file = null) {
     targetMode = mode;
+    if (file) targetFile = file;
     const existing = mode === 'file';
-    get('target-title').textContent = existing ? target.files[0].name : 'Yerleşik boş şablon';
+    get('target-title').textContent = existing ? targetFile.name : 'Yerleşik boş şablon';
     get('selected-target').hidden = false;
     targetPicker.setAttribute('aria-pressed', String(existing));
     chooseTemplate.setAttribute('aria-pressed', String(!existing));
@@ -345,14 +350,28 @@
   }
 
   targetPicker.addEventListener('click', () => {
-    if (target.files[0]) selectTarget('file');
+    if (targetFile) selectTarget('file');
     else target.click();
   });
   replaceTarget.addEventListener('click', () => target.click());
   chooseTemplate.addEventListener('click', () => selectTarget('template'));
   target.addEventListener('change', () => {
-    if (target.files[0]) selectTarget('file');
+    if (target.files[0]) selectTarget('file', target.files[0]);
   });
+  for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+    targetCard.addEventListener(type, event => {
+      event.preventDefault();
+      targetCard.classList.toggle('dragging', type === 'dragenter' || type === 'dragover');
+      if (type === 'drop' && event.dataTransfer?.files.length) {
+        const dropped = event.dataTransfer.files[0];
+        if (!/\.xlsx$/i.test(dropped.name)) {
+          message('Lütfen .xlsx uzantılı bir takip dosyası seç.', true);
+          return;
+        }
+        selectTarget('file', dropped);
+      }
+    });
+  }
   templateDownload.addEventListener('click', () => {
     const blob = new Blob([window.SinifNetleriTemplate()], { type: workbookType });
     download(blob, 'SINIF DERS NETLERİ - Şablon.xlsx');
@@ -376,17 +395,22 @@
     wrapper.setAttribute('aria-label', heading.textContent + ' şube netleri');
     const table = document.createElement('table');
     const headers = table.createTHead().insertRow();
-    for (const subject of ['Şube', ...subjects]) {
+    ['Şube', ...subjects].forEach((subject, idx) => {
       const header = document.createElement('th');
       header.scope = 'col';
+      if (idx > 0) header.className = 'num-col';
       header.textContent = subject;
       headers.append(header);
-    }
+    });
 
     const classes = new Map();
-    for (const { label, subject, value } of changes) {
+    for (const { label, subject, value, replaced, previous } of changes) {
       if (!classes.has(label)) classes.set(label, new Map());
-      classes.get(label).set(subject, format.format(Number(value)));
+      classes.get(label).set(subject, {
+        text: format.format(Number(value)),
+        replaced: Boolean(replaced),
+        previous: previous !== undefined && previous !== null ? format.format(Number(previous)) : null
+      });
     }
     const body = table.createTBody();
     for (const [label, nets] of classes) {
@@ -395,7 +419,21 @@
       header.scope = 'row';
       header.textContent = label.trim();
       row.append(header);
-      for (const subject of subjects) row.insertCell().textContent = nets.get(subject) ?? '—';
+      for (const subject of subjects) {
+        const cell = row.insertCell();
+        const entry = nets.get(subject);
+        cell.className = 'num-col';
+        if (!entry) {
+          cell.textContent = '—';
+          cell.classList.add('net-blank');
+        } else {
+          cell.textContent = entry.text;
+          if (entry.replaced) {
+            cell.classList.add('net-updated');
+            cell.title = entry.previous ? `Eski: ${entry.previous} → Yeni: ${entry.text}` : `Güncellenen net: ${entry.text}`;
+          }
+        }
+      }
     }
     wrapper.append(table);
     section.append(heading, wrapper);
@@ -470,9 +508,15 @@
     });
     navigation.hidden = seenSheets.size < 2;
     get('changes-table').replaceChildren(...tables);
-    get('preview-legend').hidden = !data.sections.some(({ subjects, changes }) =>
+    const hasBlanks = data.sections.some(({ subjects, changes }) =>
       changes.length < subjects.length * new Set(changes.map(({ label }) => label)).size
     );
+    const legendParts = [
+      hasBlanks ? '— işaretli hücrelere yeni değer yazılmayacak.' : '',
+      data.updated ? 'Vurgulu hücreler mevcut deneme netinin üzerine yazılacak (eski değeri görmek için üzerine gel).' : ''
+    ].filter(Boolean);
+    get('preview-legend').textContent = legendParts.join(' ');
+    get('preview-legend').hidden = !legendParts.length;
     get('export-label').textContent = trialNumbers.size === 1
       ? `${[...trialNumbers][0]}. deneme Excel’ini indir` : 'Denemelerin Excel’ini indir';
     if (!data.changes.length) downloadStatus.textContent = 'Bu seçimde doldurulacak boş hücre bulunamadı.';
@@ -493,7 +537,7 @@
     preview.disabled = true;
     message('Önizleme hazırlanıyor…');
     try {
-      const file = targetMode === 'file' ? target.files[0] : null;
+      const file = targetMode === 'file' ? targetFile : null;
       if (file && !/\.xlsx$/i.test(file.name)) throw new Error('Lütfen .xlsx uzantılı bir takip dosyası seç.');
       const targetBytes = file ? await file.arrayBuffer() : window.SinifNetleriTemplate();
       const data = await engine.prepare(targetBytes, currentReports, selected, { overwrite });
@@ -561,7 +605,6 @@
   });
   renderReports(new Set());
   showReadiness();
-  for (const control of [target, reportInput, reportDrop, targetPicker]) control.disabled = false;
-  chooseTemplate.disabled = templateDownload.disabled = isMezunTransfer;
+  for (const control of [target, reportInput, reportDrop, targetPicker, chooseTemplate, templateDownload]) control.disabled = false;
   setStep(0);
 })();
