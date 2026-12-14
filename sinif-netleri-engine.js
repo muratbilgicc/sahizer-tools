@@ -9,15 +9,20 @@
   ];
   const science = [['FİZİK', 'FİZİK(T)'], ['KİMYA', 'KİMYA(T)']];
   const aytMath = [['MAT 2', 'MATEMATİK(A)'], ['GEO 2', 'GEOMETRİ(A)']];
+  const aytLiterature = [['EDEBİYAT', 'TÜRK DİLİ VE EDEBİYATI(A)'], ['TAR 1', 'TARİH-1(A)'], ['COĞ 1', 'COĞRAFYA-1(A)']];
   const groups = {
     TYT: { TYT: [...tyt, ...science, ['BİYO', 'BİYOLOJİ(T)']] },
     TM: {
       TYT: tyt,
-      AYT: [...aytMath, ['EDEBİYAT', 'TÜRK DİLİ VE EDEBİYATI(A)'], ['TAR 1', 'TARİH-1(A)'], ['COĞ 1', 'COĞRAFYA-1(A)']]
+      AYT: [...aytMath, ...aytLiterature]
     },
     MF: {
       TYT: [tyt[0], ['MATEMATİK', tyt[4][1]], ['GEOMETRİ', tyt[5][1]], ...science, ['BİYOLOJİ', 'BİYOLOJİ(T)']],
       AYT: [...aytMath, ['FİZİK 2', 'FİZİK(A)'], ['KİMYA 2', 'KİMYA(A)'], ['BİYO 2', 'BİYOLOJİ(A)']]
+    },
+    TS: {
+      TYT: tyt.slice(0, 5),
+      AYT: [...aytLiterature, ['TAR 2', 'TARİH-2(A)'], ['COĞ 2', 'COĞRAFYA-2(A)'], ['FEL GRU.', 'FELSEFE GRUBU(A)']]
     },
     LGS: { LGS: [
       ['TÜRKÇE', 'TÜRKÇE'], ['MAT', 'MATEMATİK'], ['FEN BİL.', 'FEN BİLİMLERİ'],
@@ -84,7 +89,7 @@
       classes.set(key, { label, row });
     }
     if (!classes.size) throw new AktarimHatasi('Raporda aktarılabilir şube bulunamadı.');
-    const examColumn = classColumn === 'B' && columns.get('SINAV');
+    const examColumn = columns.get('SINAV');
     const examTitles = examColumn
       ? [...classes.values()].map(({ row }) => sheet.cells.get(examColumn + row))
       : Object.values(workbook.sheets).map(page => page.cells.get('D5'));
@@ -130,8 +135,10 @@
 
     const target = await loadWorkbook(targetBytes);
     const changes = [];
+    const sections = [];
     const missingRows = [];
     const missingClasses = [];
+    const missingSheets = [];
     const patches = new Map();
     let preserved = 0;
     let empty = 0;
@@ -140,6 +147,13 @@
       const active = Object.keys(sessions).filter(session => sources.has(session));
       if (!active.length) continue;
       const sheet = target.sheets[name];
+      const isSözel = name === 'TS';
+      if (!sheet && isSözel) {
+        if (active.some(session => [...sources.get(session).classes.keys()].some(key => /^(12|MZN)TS/.test(key)))) {
+          missingSheets.push(name);
+        }
+        continue;
+      }
       if (!sheet || normalize(sheet.cells.get('A3')) !== 'SINIF') {
         throw new AktarimHatasi(`Ana dosyada ${name} sınıf tablosu bulunamadı.`);
       }
@@ -151,12 +165,16 @@
 
       for (const session of active) {
         const report = sources.get(session);
+        // Older reports can omit Sözel-only subjects when they have no matching Sözel classes.
+        if (isSözel && ![...classLabels.keys()].some(key => report.classes.has(key))) continue;
+        const trial = trials[session];
         const subjects = sessions[session].map(([label, heading]) => {
           const sourceColumn = report.columns.get(normalize(heading));
           const targetColumn = columns.get(normalize(label));
           if (!sourceColumn || !targetColumn) throw new AktarimHatasi(`${name} / ${session} ders başlığı eksik: ${!sourceColumn ? heading : label}.`);
           return { label, sourceColumn, targetColumn };
         });
+        const sectionChanges = [];
 
         for (const [key, label] of classLabels) {
           const source = report.classes.get(key);
@@ -165,7 +183,6 @@
             continue;
           }
           matched.get(report).add(key);
-          const trial = trials[session];
           const row = rows.get(key + '|' + trial);
           if (!row) {
             missingRows.push(`${label} · ${session} · ${trial}. Deneme`);
@@ -184,8 +201,13 @@
               continue;
             }
             updates.set(cell, value);
-            changes.push({ sheet: name, label, session, trial, subject, cell, value });
+            const change = { sheet: name, label, session, trial, subject, cell, value };
+            changes.push(change);
+            sectionChanges.push(change);
           }
+        }
+        if (sectionChanges.length) {
+          sections.push({ sheet: name, session, trial, subjects: subjects.map(({ label }) => label), changes: sectionChanges });
         }
       }
       if (updates.size) patches.set(sheet.path, patchSheetXml(sheet.xml, updates, name));
@@ -193,7 +215,7 @@
 
     const unmatched = [...matched].flatMap(([report, keys]) =>
       [...report.classes].filter(([key]) => !keys.has(key)).map(([, entry]) => entry.label));
-    return { changes, preserved, empty, unmatched, missingRows, missingClasses, generate: () => exportWorkbook(target, patches) };
+    return { changes, sections, preserved, empty, unmatched, missingRows, missingClasses, missingSheets, generate: () => exportWorkbook(target, patches) };
   }
 
   root.SinifNetleriEngine = { readReport, prepare };

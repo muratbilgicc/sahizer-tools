@@ -12,13 +12,15 @@ Import/export web uygulamasi. Kaynak SINIF DERS NETLERI.xlsx dosyasini yukleyin 
 - Gomulu sablon ogrenci netleri icermez.
 - .xlsx 15 MB siniri. Backend gerekmez.
 
-## Sınıf netlerini işle
+## Şube netlerini aktar
 
-YKS ve LGS raporlarını birlikte seçin veya aynı alana sürükleyin. Tek raporla da aktarım yapılabilir. Yerleşik boş takip şablonu varsayılan hedeftir ve ayrıca indirilebilir. Önceki denemeleri korumak için kendi takip dosyanızı hedef olarak seçin. Raporun Genel İstatistikler sayfasındaki şube ortalamaları, seçilen deneme satırındaki boş ders hücrelerine aktarılır. Birleşik YKS raporunda TYT ve AYT için varsayılan hedef TYT'nin deneme satırıdır. Hedefler ayrı ayrı seçilebilir. Eşleşmeyen şubeler önizlemede listelenir.
+Sol menüden **LGS Şube Netlerini Aktar** veya **YKS Şube Netlerini Aktar** ekranını açın. **Mevcut dosyamı güncelle** ile önceki denemeleri koruyun veya **Boş şablonla başla** ile yeni bir takip dosyası oluşturun. Deneme satırını rapor kartından seçin. Birleşik YKS raporunda TYT ve AYT aynı hedef satıra aktarılır. **AYT için ayrı deneme satırı seç** ile iki oturum için farklı satırlar kullanılabilir. Önizlemede her şubenin aktarılacak ders netleri bir satırda gösterilir ve eşleşmeyen şubeler listelenir. İndirilen Excel dosyasının adı aktarılan denemeyi içerir.
 
-İki rapor seçildiğinde sonuçlar tek Excel dosyasına yazılır.
+YKS ekranı, ham 12-Mezun Şube Gelişim Raporu’ndaki netleri tek dosyanın **TM, MF, TYT ve TS (Sözel)** sekmelerine aktarır. Yerleşik şablon TS sekmesini içerir. Kendi takip dosyanızda TS yoksa önizleme bunu bildirir, diğer sekmeler aktarılabilir.
 
-8. Sınıf Şube Gelişim Raporu aynı alana LGS raporu olarak yüklenebilir. Sınav adından deneme numarası önerilir ve şubelerin Türkçe, Matematik, Fen Bilimleri, İnkılap Tarihi ve İngilizce netleri hedef dosyanın LGS sayfasına aktarılır.
+**İki raporu birlikte aktar** bağlantısı, bir YKS ve bir LGS raporunu tek Excel dosyasına işler.
+
+LGS ekranında 8. Sınıf Şube Gelişim Raporu veya LGS sınav raporu yüklenebilir. Sınav adından deneme numarası önerilir ve şubelerin Türkçe, Matematik, Fen Bilimleri, İnkılap Tarihi ve İngilizce netleri hedef dosyanın LGS sayfasına aktarılır.
 
 ## Calistirma
 

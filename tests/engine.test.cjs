@@ -105,7 +105,7 @@ const path = require('node:path');
 
     await page.goto(pathToFileURL(path.resolve(__dirname, '../sinif-netleri.html')).href);
     const transferResults = await page.evaluate(async () => {
-      async function report(rows) {
+      async function reportBytes(rows) {
         const zip = new JSZip();
         zip.file('xl/workbook.xml', '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Genel İstatistikler" sheetId="1" r:id="rId1"/></sheets></workbook>');
         zip.file('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
@@ -115,8 +115,9 @@ const path = require('node:path');
           return `<row r="${number}">${cells.join('')}</row>`;
         }).join('');
         zip.file('xl/worksheets/sheet1.xml', `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`);
-        return SinifNetleriEngine.readReport(await zip.generateAsync({type:'uint8array'}));
+        return zip.generateAsync({type:'uint8array'});
       }
+      const report = async rows => SinifNetleriEngine.readReport(await reportBytes(rows));
       const subjects = ['TÜRKÇE', 'MATEMATİK', 'FEN BİLİMLERİ', 'T.C. İNKILAP TARİHİ VE ATATÜRKÇÜLÜK', 'YABANCI DİL'];
       const legacy = await report([[2, ['ŞUBE', ...subjects]], [5, ['8 CÖ-A', '15.8', '16.5', '18.5', '8.5', '8.6']]]);
       const development = await report([
@@ -129,16 +130,44 @@ const path = require('node:path');
         [3, ['12 TYT A', '20.5']],
         [5, [null, null, null, 'MABEM TYT-3']]
       ]);
+      // Match the raw report layout shown in the videos, including unused columns and group labels.
+      const rawSubjects = [
+        'GEOMETRİ(T)', 'T.MATEMATİK(T)', 'FELSEFE(T)', 'TARİH(T)', 'COĞRAFYA(T)',
+        'DİN KÜLTÜRÜ VE AHLAK BİLGİSİ(T)', 'TÜRKÇE(T)', 'TARİH-1(A)', 'COĞRAFYA-1(A)',
+        'FİZİK(A)', 'KİMYA(A)', 'BİYOLOJİ(A)', 'MATEMATİK(A)', 'GEOMETRİ(A)',
+        'FELSEFE GRUBU(A)', 'TARİH-2(A)', 'COĞRAFYA-2(A)', 'TÜRK DİLİ VE EDEBİYATI(A)',
+        'KİMYA(T)', 'BİYOLOJİ(T)', 'FİZİK(T)', 'YKS'
+      ];
+      const rawYks = await reportBytes([
+        [2, ['OKUL', 'ŞUBE', 'SINAV TARİHİ', 'SINAV', ...rawSubjects]],
+        ...['12/12 TM-A', '12 MF-A', '12 TYT-A', '12 TS A', 'M MF-A'].map((label, index) =>
+          [index + 3, ['Örnek Okul', label, '06.12.2026', 'Örnek TYT-AYT, YKS',
+            ...rawSubjects.map((_, subject) => String(subject + 1 + index * 30))]])
+      ]);
+      const combined = await SinifNetleriEngine.readReport(rawYks);
       const target = SinifNetleriTemplate();
       const oldPreview = await SinifNetleriEngine.prepare(target, legacy, {LGS:4});
       const newPreview = await SinifNetleriEngine.prepare(target, development, {LGS:4});
+      const combinedPreview = await SinifNetleriEngine.prepare(target, combined, {TYT:4, AYT:5});
+      const combinedExport = await NetWorkbook.loadWorkbook(await (await combinedPreview.generate()).arrayBuffer());
+      const legacyTarget = await JSZip.loadAsync(target);
+      const book = legacyTarget.file('xl/workbook.xml');
+      legacyTarget.file(book.name, (await book.async('string')).replace(/<x:sheet name="TS"[^>]+\/>/, ''));
+      const legacyPreview = await SinifNetleriEngine.prepare(
+        await legacyTarget.generateAsync({type:'uint8array'}), combined, {TYT:4, AYT:4}
+      );
       return {
         exam: development.numbers.LGS,
         classCount: development.classes.size,
         oldChanges: oldPreview.changes,
         newChanges: newPreview.changes,
         yksExam: yks.numbers.TYT,
-        yksClassCount: yks.classes.size
+        yksClassCount: yks.classes.size,
+        rawYks: [...rawYks],
+        combinedCells: combinedPreview.changes.length,
+        tsValues: ['C9', 'F9', 'H10', 'I10', 'J10', 'K10', 'L10', 'M10'].map(ref => combinedExport.sheets.TS.cells.get(ref)),
+        missingSheets: legacyPreview.missingSheets,
+        legacyGroups: [...new Set(legacyPreview.changes.map(change => change.sheet))]
       };
     });
     const assert = require('node:assert/strict');
@@ -148,6 +177,34 @@ const path = require('node:path');
     assert.deepEqual(transferResults.newChanges, transferResults.oldChanges);
     assert.equal(transferResults.yksExam, 3);
     assert.equal(transferResults.yksClassCount, 1);
-    console.log('PASS legacy LGS and YKS reports, 8th-grade class development report and five-subject transfer');
+    assert.equal(transferResults.combinedCells, 53);
+    assert.deepEqual(transferResults.tsValues, ['97', '93', '108', '98', '99', '106', '107', '105']);
+    assert.deepEqual(transferResults.missingSheets, ['TS']);
+    assert.deepEqual(transferResults.legacyGroups, ['TYT', 'TM', 'MF']);
+    console.log('PASS legacy LGS and YKS, four YKS sections and distinct Tarih/Coğrafya/Felsefe mappings');
+
+    await page.goto(pathToFileURL(path.resolve(__dirname, '../sinif-netleri.html')).href + '?sinav=yks');
+    await page.locator('#report').setInputFiles({
+      name: '12-MEZUN ŞUBE GELİŞİM RAPORU.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(transferResults.rawYks)
+    });
+    const tyt = page.locator('#trial-TYT');
+    const ayt = page.locator('#trial-AYT');
+    await tyt.fill('4');
+    await page.locator('#choose-template').click();
+    assert.equal(await ayt.isHidden(), true);
+    await page.locator('#preview').click();
+    await page.locator('#results').waitFor();
+    assert.equal(await page.locator('.preview-group h3').count(), 7);
+    assert.ok((await page.locator('.preview-group h3').allTextContents()).every(heading => heading.endsWith('4. deneme')));
+    await page.locator('#separate-ayt').check();
+    await ayt.fill('5');
+    await page.locator('#preview').click();
+    await page.locator('#results').waitFor();
+    assert.ok((await page.locator('.preview-group h3').allTextContents()).includes('TS · AYT 5. deneme'));
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export').click()]);
+    assert.equal(download.suggestedFilename(), 'SINIF DERS NETLERİ - TYT 4. Deneme + AYT 5. Deneme.xlsx');
+    console.log('PASS shared and separate target trial selection and one Excel download');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

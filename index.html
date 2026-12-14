@@ -30,45 +30,50 @@ THE SOFTWARE.
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f7f9fc">
+  <meta name="theme-color" content="#f6f4ef">
   <meta name="description" content="Sınıf ders netlerini YKS özet dosyasına otomatik aktar. Excel içe aktar, sonuçları kontrol et ve Excel dışa aktar.">
   <title>YKS Ders Tablosu · Sahizer Tools</title>
   <link rel="stylesheet" href="tools-nav.css">
   <link rel="stylesheet" href="transfer-layout.css">
 </head>
 <body>
-  <header class="tool-header">
-    <div class="tool-header-inner">
-      <a class="tool-brand" href="index.html">Sahizer Tools</a>
-      <nav class="tool-nav" aria-label="Araçlar">
-        <a href="index.html" aria-current="page"><span>YKS Ders Tablosu</span><small>Takip dosyası → YKS tablosu</small></a>
-        <a href="sinif-netleri.html"><span>YKS / LGS Net Aktarımı</span><small>Sınav raporu → takip dosyası</small></a>
-      </nav>
-    </div>
+  <header class="tool-sidebar">
+    <a class="tool-brand" href="index.html"><span class="brand-mark" aria-hidden="true">S</span> Sahizer</a>
+    <nav class="tool-nav" aria-label="Excel araçları">
+      <p class="tool-nav-heading">Şube netleri</p>
+      <a href="sinif-netleri.html?sinav=lgs" data-tool="lgs"><span class="nav-icon" aria-hidden="true">↓</span>LGS Şube Netlerini Aktar</a>
+      <a href="sinif-netleri.html?sinav=yks" data-tool="yks"><span class="nav-icon" aria-hidden="true">↓</span>YKS Şube Netlerini Aktar</a>
+      <p class="tool-nav-heading">Ders tablosu</p>
+      <a href="index.html" aria-current="page"><span class="nav-icon" aria-hidden="true">▤</span>YKS Ders Tablosu Hazırla</a>
+      <a class="tool-nav-combined" href="sinif-netleri.html" data-tool="combined"><span class="nav-icon" aria-hidden="true">⇄</span>İki raporu birlikte aktar</a>
+    </nav>
   </header>
   <main class="content" id="aktarim">
     <noscript>Excel aktarımı için tarayıcında JavaScript’i etkinleştir.</noscript>
         <section class="hero">
-          <h1>YKS ders tablosunu hazırla</h1>
+          <h1>YKS Ders Tablosu Hazırla</h1>
           <p class="hero-description">Sınıf Ders Netleri takip dosyasından 1. ve 2. deneme netlerini YKS ders tablosuna aktar.</p>
-          <div class="steps" aria-label="Aktarım adımları"><span class="step active"><b>1</b> İçe aktar</span><span class="step-line"></span><span class="step"><b>2</b> Kontrol et</span><span class="step-line"></span><span class="step"><b>3</b> Dışa aktar</span></div>
+          <a class="guide-link" href="#kilavuz">Uygulama rehberi ↓</a>
+          <div class="steps" aria-label="Aktarım adımları"><span class="step active"><b>1</b> Dosyaları seç</span><span class="step-line"></span><span class="step"><b>2</b> Önizlemeyi kontrol et</span><span class="step-line"></span><span class="step"><b>3</b> Excel’i indir</span></div>
         </section>
 
+        <div class="workspace">
+        <div class="workspace-body">
         <section class="transfer-grid" aria-label="Excel dosya seçimi">
           <article class="upload-card">
-            <div class="card-heading"><span class="card-number">01</span><div><h2>Sınıf Ders Netleri</h2><p>Kaynak takip dosyası</p></div><span class="required">ZORUNLU</span></div>
+            <div class="card-heading"><span class="card-number" aria-hidden="true">1</span><div><h2>Kaynak takip Excel’i</h2><p>MF, TM ve TYT sekmelerinin olduğu Sınıf Ders Netleri dosyası.</p></div></div>
             <input type="file" id="source-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
             <div id="source-drop" class="drop-area" role="button" tabindex="0" aria-label="SINIF DERS NETLERİ Excel dosyanı seç">
               <div class="upload-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4-4 4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></div>
-              <strong id="source-title">Excel dosyanı buraya sürükle</strong>
-              <p id="source-subtitle">veya dosya seçmek için tıkla</p>
+              <strong id="source-title">Dosyaya göz at</strong>
+              <p id="source-subtitle">veya Excel dosyanı buraya sürükle</p>
               <span class="file-extension">.XLSX <i></i> MAKS. 15 MB</span>
             </div>
             <div id="source-info" class="file-summary" hidden><div class="file-summary-icon">XL</div><div class="file-meta"><strong id="source-filename"></strong><small id="source-size"></small></div><button type="button" class="icon-button" id="remove-source" aria-label="Kaynak dosyayı kaldır" title="Kaldır">×</button></div>
           </article>
 
           <article class="upload-card target-card">
-            <div class="card-heading"><span class="card-number">02</span><div><h2>Hedef YKS ders tablosu</h2><p>Biçimi ve dolu alanları korunacak dosya</p></div><span class="optional">İSTEĞE BAĞLI</span></div>
+            <div class="card-heading"><span class="card-number" aria-hidden="true">2</span><div><h2>Hedef ders tablosu</h2><p>Netlerin yazılacağı YKS Sınıf Ders Netleri dosyası.</p></div></div>
             <input type="file" id="target-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
             <div class="template-display"><div class="template-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v6h5M8 13h8M8 17h8"/></svg></div><span class="template-label"><strong id="target-title">YKS SINIF DERS NETLERİ</strong><small id="target-subtitle">Yerleşik boş şablon seçili</small></span><span class="template-check" title="Şablon hazır">✓</span></div>
             <div class="template-actions"><button class="text-button" id="choose-target" type="button"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M7 3h10M6 11v8h12v-8"/></svg> Kendi YKS dosyanı seç</button><button class="text-button secondary" id="download-template" type="button"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 18v3h16v-3"/></svg> Şablonu indir</button></div>
@@ -77,12 +82,25 @@ THE SOFTWARE.
           </article>
         </section>
 
-        <section class="execute-card" aria-label="Aktarım işlemi"><div class="execute-text"><div class="execute-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h13m0 0-4-4m4 4-4 4M20 17H7m0 0 4-4m-4 4 4 4"/></svg></div><div><h3>Aktarımı başlat</h3><p id="action-hint" role="status">Başlamak için kaynak Excel dosyanı yükle.</p><a href="#onizleme" id="show-preview" hidden>Önizlemeye git ↓</a></div></div><div class="execute-buttons"><button type="button" class="button-ghost" id="reset-all">Temizle</button><button type="button" class="button-primary" id="run-button" disabled><span id="run-button-text">Verileri eşleştir</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></svg></button></div></section>
+        <section class="execute-card" aria-label="Aktarım işlemi"><div class="execute-text"><div class="execute-symbol"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h13m0 0-4-4m4 4-4 4M20 17H7m0 0 4-4m-4 4 4 4"/></svg></div><div><h3>Aktarımı başlat</h3><p id="action-hint" role="status">Başlamak için kaynak Excel dosyanı yükle.</p><a href="#onizleme" id="show-preview" hidden>Önizlemeye git ↓</a></div></div><div class="execute-buttons"><button type="button" class="button-ghost" id="reset-all">Temizle</button><button type="button" class="button-primary" id="run-button" disabled><span id="run-button-text">Aktarımı önizle</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></svg></button></div></section>
         <div id="error-box" class="error-box" role="alert" hidden><strong>Aktarım yapılamadı</strong><span id="error-text"></span></div>
 
+        </div>
+        <aside class="guide" id="kilavuz" aria-labelledby="guide-title">
+          <h2 id="guide-title">Uygulama rehberi</h2>
+          <ol class="guide-steps">
+            <li><strong>Takip Excel’ini seç</strong><p>Şube netlerinin işlendiği Sınıf Ders Netleri dosyasını yükle. Kaynak olarak K12.net raporu yerine takip Excel’i kullanılır.</p></li>
+            <li><strong>Hedef tabloyu belirle</strong><p>Kurumda kullandığın ders tablosunu seçebilir veya yerleşik boş şablonla devam edebilirsin.</p></li>
+            <li><strong>Kontrol et ve indir</strong><p>Önizlemede dersi filtrele veya şube adıyla ara. Sonuç doğruysa Excel’i indir ve tarayıcının İndirilenler listesinden aç.</p></li>
+          </ol>
+          <div class="guide-example"><strong>Bu tablonun kapsamı</strong><p>1. ve 2. deneme → Türkçe, Matematik, Sosyal ve Fen sayfaları</p></div>
+        </aside>
+        </div>
+
         <section id="results" class="results" hidden aria-live="polite">
-          <div class="results-heading"><div><div class="eyebrow success-eyebrow">✓ AKTARIM HAZIR</div><h2>Verilerin eşleştirildi</h2><p>Excel'i dışa aktarmadan önce aşağıdaki sonuçları inceleyebilirsin.</p></div><button id="export-button" class="button-export" type="button"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 18v3h16v-3"/></svg> Excel'i dışa aktar</button></div>
-          <div class="stats-grid"><div class="stat-card"><div class="stat-symbol blue">▣</div><span>Eşleşen sınıf</span><strong id="stat-classes">—</strong><small id="stat-classes-note">—</small></div><div class="stat-card"><div class="stat-symbol emerald">↗</div><span>Tamamlanan boş alan</span><strong id="stat-filled">—</strong><small>Dolu hücreler korunur</small></div><div class="stat-card"><div class="stat-symbol violet">☷</div><span>Kontrol edilen alan</span><strong id="stat-slots">—</strong><small>1. ve 2. deneme</small></div><div class="stat-card"><div class="stat-symbol amber">○</div><span>Boş kalan net</span><strong id="stat-empty">—</strong><small>Kaynakta değer yok</small></div></div>
+          <div class="results-heading"><div><h2>Aktarım önizlemesi</h2><p>Şube ve ders netlerini kontrol et. Dolu hücreler korunur.</p></div><div class="download-actions"><button id="export-button" class="button-export" type="button"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 18v3h16v-3"/></svg> Excel’i indir</button><small>YKS_SINIF_DERS_NETLERI_GUNCEL.xlsx</small></div></div>
+          <p id="index-download-status" role="status"></p>
+          <div class="stats-grid"><div class="stat-card"><span>Eşleşen sınıf</span><strong id="stat-classes">—</strong><small id="stat-classes-note">—</small></div><div class="stat-card"><span>Tamamlanan boş alan</span><strong id="stat-filled">—</strong><small>Dolu hücreler korunur</small></div><div class="stat-card"><span>Kontrol edilen alan</span><strong id="stat-slots">—</strong><small>1. ve 2. deneme</small></div><div class="stat-card"><span>Boş kalan net</span><strong id="stat-empty">—</strong><small>Kaynakta değer yok</small></div></div>
           <div id="warning-box" class="warning-box" hidden></div>
           <div class="breakdown"><div class="section-label">DERS GRUPLARINA GÖRE AKTARIM</div><div class="breakdown-grid" id="breakdown-grid"></div></div>
           <section class="preview" id="onizleme" tabindex="-1" aria-label="Net ön izleme"><div class="preview-heading"><div><h3>Aktarım ön izlemesi</h3><p>Dolu hücreler korunur, eşleşen kaynak değerleri yalnızca boş alanlara eklenir.</p></div><span id="preview-count" class="preview-count">—</span></div>
@@ -90,11 +108,10 @@ THE SOFTWARE.
             <div class="table-wrap"><table><thead><tr><th>SINIF</th><th>DERS GRUBU</th><th>DERS</th><th class="num-col">1. DENEME</th><th class="num-col">2. DENEME</th><th>DURUM</th></tr></thead><tbody id="preview-body"></tbody></table></div>
             <div id="preview-empty" class="preview-empty" hidden>Seçilen filtrelere uygun sonuç yok.</div><div class="table-bottom"><span id="table-showing">—</span><span>— = kaynakta net bulunamadı</span></div>
           </section>
-          <div class="bottom-export"><div><strong>Dosyan hazır!</strong><span>Orijinal biçim korunarak .xlsx olarak oluşturulur.</span></div><button id="export-bottom" class="button-primary" type="button">Dışa aktar <span>↗</span></button></div>
+          <div class="bottom-export"><div><strong>Dosyan hazır!</strong><span>Orijinal biçim korunarak .xlsx olarak oluşturulur.</span></div><button id="export-bottom" class="button-primary" type="button">Excel’i indir <span aria-hidden="true">↓</span></button></div>
         </section>
-        <section class="help" id="kilavuz"><div class="section-label">NASIL ÇALIŞIR?</div><div class="help-grid"><div class="help-item"><span>01</span><h3>Dosyayı içe aktar</h3><p>MF, TM ve TYT sayfalarını içeren SINIF DERS NETLERİ dosyanı seç.</p></div><div class="help-item"><span>02</span><h3>Otomatik eşleştirme</h3><p>Sınıf, ders ve deneme numarasına göre YKS şablonuna aktarımı kontrol et.</p></div><div class="help-item"><span>03</span><h3>Excel'i dışa aktar</h3><p>Türkçe, Matematik, Sosyal ve Fen sayfaları dolu yeni .xlsx dosyanı indir.</p></div></div><p class="help-note"><strong>Bilgi:</strong> Mevcut YKS şablonu 1. ve 2. denemeleri kapsar. Hedef dosyadaki dolu hücreler korunur; yalnızca boş net alanları kaynaktan tamamlanır. Mevcut dosyanın biçimini korumak için o dosyayı özel YKS şablonu olarak seç. LGS sayfası YKS şablonuna aktarılmaz.</p></section>
   </main>
-  <footer class="footer"><span>Sahizer Tools</span><span>Excel dosyaları tarayıcıda işlenir.</span></footer>
+  <footer class="footer"><span>Excel dosyaları tarayıcıda işlenir.</span></footer>
   <script src="jszip.min.js"></script>
   <script>
 /* Gömülü YKS şablonu. Statik web uygulamasında çevrimdışı kullanım içindir. */
@@ -246,7 +263,7 @@ window.YKS_TEMPLATE_BASE64 = 'UEsDBBQAAAAIAMpYal3gXgbPHgEAAMsCAAAPAAAAeGwvd29ya2
   function setBusy(busy){
     state.busy=busy;
     run.disabled=!state.source||busy;
-    q('run-button-text').textContent=busy?'Eşleştiriliyor...':state.prepared?'Yeniden eşleştir':'Verileri eşleştir';
+    q('run-button-text').textContent=busy?'Eşleştiriliyor...':state.prepared?'Önizlemeyi yenile':'Aktarımı önizle';
   }
   function error(message){
     errorBox.hidden=false;q('error-text').textContent=String(message||'Bilinmeyen hata');
@@ -254,13 +271,19 @@ window.YKS_TEMPLATE_BASE64 = 'UEsDBBQAAAAIAMpYal3gXgbPHgEAAMsCAAAPAAAAeGwvd29ya2
     results.hidden=true;showPreview.hidden=true;
   }
   function clearError(){errorBox.hidden=true;q('error-text').textContent='';}
-  function setSteps(number){document.querySelectorAll('.step').forEach((el,i)=>el.classList.toggle('active',i<=number));}
+  function setSteps(number){
+    document.querySelectorAll('.step').forEach((el,i)=>{
+      el.classList.toggle('active',i<=number);
+      if(i===number)el.setAttribute('aria-current','step');
+      else el.removeAttribute('aria-current');
+    });
+  }
   function sizeText(size){return size<1024?' '+size+' B':size<1024*1024?(size/1024).toFixed(1)+' KB':(size/(1024*1024)).toFixed(1)+' MB';}
   function fileCheck(file){if(!file)return false; if(!file.name.toLowerCase().endsWith('.xlsx')){error('Lütfen yalnızca .xlsx uzantılı Excel dosyası seç.');return false;}if(!file.size||file.size>15*1024*1024){error('Dosya boş veya 15 MB sınırını aşıyor.');return false;}return true;}
   function chooseSource(file){
     if(!fileCheck(file))return;
     state.source=file;
-    q('source-title').textContent='Dosya yüklendi';
+    q('source-title').textContent='Kaynak dosyayı değiştir';
     q('source-subtitle').textContent='Değiştirmek için yeniden tıkla veya sürükle';
     sourceDrop.classList.add('has-file');
     q('source-info').hidden=false;
@@ -283,8 +306,8 @@ window.YKS_TEMPLATE_BASE64 = 'UEsDBBQAAAAIAMpYal3gXgbPHgEAAMsCAAAPAAAAeGwvd29ya2
   function resetAll(){
     state.taskId++;state.source=null;state.prepared=null;state.target=null;state.filter='TÜMÜ';state.search='';
     sourceInput.value='';targetInput.value='';
-    q('source-title').textContent='Excel dosyanı buraya sürükle';
-    q('source-subtitle').textContent='veya dosya seçmek için tıkla';
+    q('source-title').textContent='Dosyaya göz at';
+    q('source-subtitle').textContent='veya Excel dosyanı buraya sürükle';
     sourceDrop.classList.remove('has-file');q('source-info').hidden=true;
     targetTitle.textContent='YKS SINIF DERS NETLERİ';targetSubtitle.textContent='Yerleşik boş şablon seçili';
     q('reset-template').hidden=true;q('class-search').value='';
@@ -325,8 +348,9 @@ window.YKS_TEMPLATE_BASE64 = 'UEsDBBQAAAAIAMpYal3gXgbPHgEAAMsCAAAPAAAAeGwvd29ya2
       if(task!==state.taskId)return;
       state.prepared=prepared;
       renderResults(prepared);
+      q('index-download-status').textContent='';
       results.hidden=false;showPreview.hidden=false;
-      setSteps(1);q('action-hint').textContent='Eşleştirme tamamlandı. Sonuçları inceleyip Excel’i dışa aktar.';
+      setSteps(1);q('action-hint').textContent='Önizleme hazır. Netleri kontrol edip Excel’i indir.';
     }catch(e){if(task===state.taskId)error(e.message||'Dosya işlenemedi.');}
     finally{if(task===state.taskId)setBusy(false);}
   }
@@ -392,7 +416,7 @@ window.YKS_TEMPLATE_BASE64 = 'UEsDBBQAAAAIAMpYal3gXgbPHgEAAMsCAAAPAAAAeGwvd29ya2
     try{
       const file=await prepared.generate();
       downloadBlob(file,'YKS_SINIF_DERS_NETLERI_GUNCEL.xlsx');
-      setSteps(2);q('action-hint').textContent='Dışa aktarım oluşturuldu. Güncel dosyanı tekrar indirebilirsin.';
+      setSteps(2);q('index-download-status').textContent='İndirme başlatıldı. Güncel Excel’i tarayıcının İndirilenler listesinden açabilirsin.';
     }catch(e){error('Excel dışa aktarılamadı: '+(e.message||'Bilinmeyen hata'));}
     finally{state.exporting=false;buttons.forEach(b=>b.disabled=false);}
   }
