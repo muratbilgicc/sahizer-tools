@@ -20,6 +20,15 @@
     if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s))return null;
     return Number.isFinite(Number(s)) ? s : null;
   }
+  // Nets are written with two decimals (Excel ROUND semantics: half away from zero).
+  // Reports store full-precision doubles such as 19.694444444 and only display 2 decimals.
+  function netString(v){
+    const s=numericString(v);
+    if(s===null)return null;
+    const n=Number(s), sign=n<0?-1:1;
+    const rounded=sign*Math.round(Number(Math.abs(n)+'e2'))/100;
+    return String(Object.is(rounded,-0)?0:rounded);
+  }
   function parseXml(xml, filename){
     const doc=new DOMParser().parseFromString(xml,'application/xml');
     if(doc.getElementsByTagName('parsererror').length)throw new AktarimHatasi(`${filename} içindeki Excel XML yapısı okunamadı.`);
@@ -73,9 +82,11 @@
     await Promise.all(Array.from(names,async ([name,path])=>{
       const file=zip.file(path); if(!file)return;
       const xml=await file.async('string'),doc=parseXml(xml,name);
-      const cells=new Map(),occupied=new Set();
+      const cells=new Map(),occupied=new Set(),styleOf=new Map(),formulas=new Set();
       for(const cell of doc.getElementsByTagNameNS(M,'c')){
         const ref=cell.getAttribute('r'); if(!ref)continue;
+        styleOf.set(ref,Number(cell.getAttribute('s')||0));
+        if(cell.getElementsByTagNameNS(M,'f').length)formulas.add(ref);
         let value='';
         const v=cell.getElementsByTagNameNS(M,'v')[0];
         if(v){value=v.textContent||''; if(cell.getAttribute('t')==='s')value=shared[Number(value)]??'';}
@@ -87,19 +98,101 @@
         // A formula is occupied even when its cached/displayed result is blank.
         if(value!==''||cell.getElementsByTagNameNS(M,'f').length)occupied.add(ref);
       }
-      sheets[name]={path,xml,cells,occupied};
+      sheets[name]={path,xml,cells,occupied,styleOf,formulas};
     }));
-    return {zip,sheets};
+    const stylesPath=await stylesPart(zip);
+    const stylesXml=stylesPath&&zip.file(stylesPath)?await zip.file(stylesPath).async('string'):null;
+    return {zip,sheets,stylesPath,stylesXml};
   }
-  function patchSheetXml(xml,updates,sheetName){
+  async function stylesPart(zip){
+    const rels=zip.file('xl/_rels/workbook.xml.rels');
+    if(!rels)return null;
+    const doc=parseXml(await rels.async('string'),'workbook.xml.rels');
+    for(const rel of doc.getElementsByTagNameNS(REL,'Relationship')){
+      if(/\/styles$/.test(rel.getAttribute('Type')||''))return resolvePath(rel.getAttribute('Target')||'');
+    }
+    return zip.file('xl/styles.xml')?'xl/styles.xml':null;
+  }
+
+  // Edits cellXfs/fonts in styles.xml as text so every other style part stays byte-identical.
+  // netStyle(old) clones a cell style with "0.00" format, one shared bold font and centred text,
+  // keeping its border and fill (thick frame lines, red empty markers).
+  function createStyleBook(xml){
+    if(!xml)return null;
+    const xfBlock=/<((?:[A-Za-z_][\w.-]*:)?)cellXfs\b[^>]*>([\s\S]*?)<\/\1cellXfs>/.exec(xml);
+    const fontBlock=/<((?:[A-Za-z_][\w.-]*:)?)fonts\b[^>]*>([\s\S]*?)<\/\1fonts>/.exec(xml);
+    if(!xfBlock||!fontBlock)return null;
+    const p=xfBlock[1];
+    const xfs=xfBlock[2].match(new RegExp('<'+p+'xf\\b[^>]*?(?:\\/>|>[\\s\\S]*?<\\/'+p+'xf>)','g'))||[];
+    const fonts=fontBlock[2].match(new RegExp('<'+fontBlock[1]+'font\\b[^>]*?(?:\\/>|>[\\s\\S]*?<\\/'+fontBlock[1]+'font>)','g'))||[];
+    if(!xfs.length||!fonts.length)return null;
+    const fp=fontBlock[1];
+    let changedXfs=false,changedFonts=false;
+    const memo=new Map();
+    const attr=(tag,name)=>{const m=new RegExp('\\s'+name+'="([^"]*)"').exec(tag.match(/^<[^>]*>/)[0]);return m?m[1]:null;};
+    const setAttr=(open,name,value)=>new RegExp('\\s'+name+'="[^"]*"').test(open)
+      ? open.replace(new RegExp('\\s'+name+'="[^"]*"'),' '+name+'="'+value+'"')
+      : open.replace(/\s*(\/?>)$/,' '+name+'="'+value+'"$1');
+    function fontOf(style){return Number(attr(xfs[style]??xfs[0],'fontId')||0);}
+    function numFmtOf(style){return Number(attr(xfs[style]??xfs[0],'numFmtId')||0);}
+    function boldFont(id){
+      const font=fonts[id]??fonts[0];
+      if(new RegExp('<'+fp+'b(?:\\s[^>]*)?\\/>').test(font)&&!/<(?:[\w.-]+:)?b\s+val="(?:0|false)"/.test(font))return id;
+      const bold=font.endsWith('/>')
+        ? font.replace(/\s*\/>$/,'><'+fp+'b/></'+fp+'font>')
+        : font.replace(/^(<[^>]*>)/,'$1<'+fp+'b/>').replace(/<(?:[\w.-]+:)?b\s+val="(?:0|false)"\s*\/>/,'');
+      const found=fonts.indexOf(bold);
+      if(found>=0)return found;
+      fonts.push(bold); changedFonts=true;
+      return fonts.length-1;
+    }
+    function netStyle(style,fontId){
+      const key=style+'|'+fontId;
+      if(memo.has(key))return memo.get(key);
+      const xf=xfs[style]??xfs[0];
+      const openMatch=xf.match(/^<[^>]*?(\/?)>/);
+      let open=openMatch[0].replace(/\s*\/>$/,'>');
+      for(const [n,v] of [['numFmtId','2'],['fontId',String(fontId)],['applyNumberFormat','1'],['applyFont','1'],['applyAlignment','1']])open=setAttr(open,n,v);
+      let body=openMatch[1]?'':xf.slice(openMatch[0].length,xf.length-('</'+p+'xf>').length);
+      const align=new RegExp('<'+p+'alignment\\b[^>]*?\\/>|<'+p+'alignment\\b[^>]*>[\\s\\S]*?<\\/'+p+'alignment>');
+      const centred=tag=>setAttr(setAttr(tag,'horizontal','center'),'vertical','center');
+      body=align.test(body)?body.replace(align,a=>a.replace(/^<[^>]*>/,centred)):'<'+p+'alignment horizontal="center" vertical="center"/>'+body;
+      const next=open+body+'</'+p+'xf>';
+      let index=xfs.indexOf(next);
+      if(index<0){xfs.push(next);changedXfs=true;index=xfs.length-1;}
+      memo.set(key,index);
+      return index;
+    }
+    function serialize(){
+      if(!changedXfs&&!changedFonts)return null;
+      let out=xml;
+      const swap=(source,match,list,name)=>{
+        const open=match[0].match(/^<[^>]*>/)[0];
+        const close='</'+match[1]+name+'>';
+        return source.replace(match[0],setAttr(open,'count',String(list.length))+list.join('')+close);
+      };
+      if(changedFonts)out=swap(out,/<((?:[A-Za-z_][\w.-]*:)?)fonts\b[^>]*>([\s\S]*?)<\/\1fonts>/.exec(out),fonts,'fonts');
+      if(changedXfs)out=swap(out,/<((?:[A-Za-z_][\w.-]*:)?)cellXfs\b[^>]*>([\s\S]*?)<\/\1cellXfs>/.exec(out),xfs,'cellXfs');
+      return out;
+    }
+    return {fontOf,numFmtOf,boldFont,netStyle,serialize};
+  }
+  // updates: ref -> value to write. styles (optional): ref -> cellXfs index applied to
+  // the cell whether or not its value changes.
+  function patchSheetXml(xml,updates,sheetName,styles=new Map()){
     const visited=new Set();
+    const styled=(attributes,ref)=>styles.has(ref)?attributes.replace(/\s+s="[^"]*"/g,'')+' s="'+styles.get(ref)+'"':attributes;
     // Excel may use either <c> or a namespace prefix such as <x:c>.
     // Match both so a styled cell is filled in place, never duplicated.
     const pattern=/<((?:[A-Za-z_][\w.-]*:)?c)\b([^>]*?\br="([A-Z]+\d+)"[^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g;
     let result=xml.replace(pattern,(whole,tag,attributes,ref,contents)=>{
-      if(!updates.has(ref))return whole;
+      if(!updates.has(ref)){
+        if(!styles.has(ref))return whole;
+        const open=whole.match(/^<[^>]*?(\/?)>/);
+        return '<'+tag+styled(attributes,ref)+(open[1]?'/>':'>')+whole.slice(open[0].length);
+      }
       visited.add(ref);
-      const start='<'+tag+attributes.replace(/\s+t="[^"]*"/g,'');
+      const start='<'+tag+styled(attributes,ref).replace(/\s+t="[^"]*"/g,'');
       const prefix=tag.slice(0,-1);
       const value=updates.get(ref);
       const rest=(contents||'').replace(/<(?:[\w.-]+:)?(?:v|is)\b[^>]*(?:\/>|>[\s\S]*?<\/(?:[\w.-]+:)?(?:v|is)>)/g,'');
@@ -123,7 +216,7 @@
           .find(match=>columnNumber(match[2])>col);
         const offset=next?next.index:contents.length;
         const prefix=rowTag.slice(0,-3);
-        const cell='<'+prefix+'c r="'+ref+'"><'+prefix+'v>'+value+'</'+prefix+'v></'+prefix+'c>';
+        const cell='<'+prefix+'c r="'+ref+'"'+(styles.has(ref)?' s="'+styles.get(ref)+'"':'')+'><'+prefix+'v>'+value+'</'+prefix+'v></'+prefix+'c>';
         return start+contents.slice(0,offset)+cell+contents.slice(offset)+end;
       });
       if(!found)throw new AktarimHatasi(`${sheetName} sayfasında ${rowNo}. sınıf satırı bulunamadı.`);
@@ -134,5 +227,5 @@
     for(const [path,xml] of patches)target.zip.file(path,xml,{createFolders:false});
     return target.zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6},mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   }
-  root.NetWorkbook = { AktarimHatasi, normalize, trialNumber, numericString, loadWorkbook, patchSheetXml, exportWorkbook };
+  root.NetWorkbook = { AktarimHatasi, normalize, trialNumber, numericString, netString, loadWorkbook, createStyleBook, patchSheetXml, exportWorkbook };
 })(globalThis);

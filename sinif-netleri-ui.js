@@ -18,7 +18,7 @@
   const errorBox = get('transfer-error');
   const workbookType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const downloadStatus = get('download-status');
-  const format = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 6 });
+  const format = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
   const reports = new Map();
   const requestedTool = new URLSearchParams(window.location.search).get('sinav');
   const isMezunTransfer = requestedTool === '12-mezun';
@@ -343,6 +343,7 @@
     get('preview-target').textContent = 'Hedef dosya · ' + targetName;
     const counts = [
       data.preserved ? `${data.preserved} dolu hücre korunacak` : '',
+      data.rounded ? `${data.rounded} mevcut net 2 basamağa yuvarlanacak` : '',
       data.empty ? `${data.empty} kaynak neti eksik` : ''
     ].filter(Boolean).join(' · ');
     get('preview-counts').textContent = counts;

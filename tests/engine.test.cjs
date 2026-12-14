@@ -156,6 +156,21 @@ const path = require('node:path');
       const legacyPreview = await SinifNetleriEngine.prepare(
         await legacyTarget.generateAsync({type:'uint8array'}), combined, {TYT:4, AYT:4}
       );
+      // Long report nets are written with two decimals, a 0.00 format and the shared bold font;
+      // nets already in the file are rounded and restyled too.
+      const tytHeaders = ['TÜRKÇE(T)', 'TARİH(T)', 'COĞRAFYA(T)', 'FELSEFE(T)', 'T.MATEMATİK(T)', 'GEOMETRİ(T)', 'FİZİK(T)', 'KİMYA(T)', 'BİYOLOJİ(T)'];
+      const longNet = await report([[2, ['ŞUBE', ...tytHeaders]], [3, ['12 TYT A', '19.694444444', ...tytHeaders.slice(1).map(() => '1')]], [5, [null, null, null, 'MABEM TYT-3']]]);
+      const firstPass = await SinifNetleriEngine.prepare(target, longNet, {TYT:4});
+      const firstBook = await NetWorkbook.loadWorkbook(await (await firstPass.generate()).arrayBuffer());
+      const longCell = firstPass.changes[0].cell;
+      const zipped = await JSZip.loadAsync(await (await firstPass.generate()).arrayBuffer());
+      const tytPath = firstBook.sheets.TYT.path;
+      const rawLong = (await zipped.file(tytPath).async('string')).replace(/(r="C\d+"[^>]*>(?:<x:f>[^<]*<\/x:f>)?<x:v>)19\.69(<\/x:v>)/, '$119.694444444$2');
+      zipped.file(tytPath, rawLong);
+      const secondPass = await SinifNetleriEngine.prepare(await zipped.generateAsync({type:'uint8array'}), longNet, {TYT:4});
+      const secondBook = await NetWorkbook.loadWorkbook(await (await secondPass.generate()).arrayBuffer());
+      const styleBook = NetWorkbook.createStyleBook(secondBook.stylesXml);
+      const longStyle = secondBook.sheets.TYT.styleOf.get(longCell);
       return {
         exam: development.numbers.LGS,
         classCount: development.classes.size,
@@ -167,7 +182,11 @@ const path = require('node:path');
         combinedCells: combinedPreview.changes.length,
         tsValues: ['C9', 'F9', 'H10', 'I10', 'J10', 'K10', 'L10', 'M10'].map(ref => combinedExport.sheets.TS.cells.get(ref)),
         missingSheets: legacyPreview.missingSheets,
-        legacyGroups: [...new Set(legacyPreview.changes.map(change => change.sheet))]
+        legacyGroups: [...new Set(legacyPreview.changes.map(change => change.sheet))],
+        longValue: firstBook.sheets.TYT.cells.get(longCell),
+        roundedExisting: [secondPass.rounded, secondBook.sheets.TYT.cells.get(longCell)],
+        longFormat: styleBook.numFmtOf(longStyle),
+        longBold: styleBook.boldFont(styleBook.fontOf(longStyle)) === styleBook.fontOf(longStyle)
       };
     });
     const assert = require('node:assert/strict');
@@ -181,6 +200,11 @@ const path = require('node:path');
     assert.deepEqual(transferResults.tsValues, ['97', '93', '108', '98', '99', '106', '107', '105']);
     assert.deepEqual(transferResults.missingSheets, ['TS']);
     assert.deepEqual(transferResults.legacyGroups, ['TYT', 'TM', 'MF']);
+    assert.equal(transferResults.longValue, '19.69');
+    assert.deepEqual(transferResults.roundedExisting, [1, '19.69']);
+    assert.equal(transferResults.longFormat, 2);
+    assert.equal(transferResults.longBold, true);
+    console.log('PASS two-decimal nets, rounding of existing nets, 0.00 format and bold font');
     console.log('PASS legacy LGS and YKS, four YKS sections and distinct Tarih/Coğrafya/Felsefe mappings');
 
     await page.goto(pathToFileURL(path.resolve(__dirname, '../sinif-netleri.html')).href + '?sinav=yks');

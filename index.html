@@ -128,7 +128,7 @@ window.YKS_TEMPLATE_BASE64 = 'UEsDBBQAAAAIAMpYal3gXgbPHgEAAMsCAAAPAAAAeGwvd29ya2
  */
 (function (root) {
   'use strict';
-  const { AktarimHatasi, normalize, trialNumber, numericString, loadWorkbook, patchSheetXml, exportWorkbook } = root.NetWorkbook;
+  const { AktarimHatasi, normalize, trialNumber, netString, loadWorkbook, patchSheetXml, exportWorkbook } = root.NetWorkbook;
   const TARGET_GROUPS = {
     'TÜRKÇE': [['turkce', 'B', 'C']],
     'MATEMATİK': [['matematik', 'B', 'C'], ['geometri', 'D', 'E']],
@@ -169,7 +169,7 @@ window.YKS_TEMPLATE_BASE64 = 'UEsDBBQAAAAIAMpYal3gXgbPHgEAAMsCAAAPAAAAeGwvd29ya2
         const trial=trialNumber(cells.get('B'+row));
         if(!currentClass||trial===null)continue;
         for(const [subject,col] of cols){
-          const num=numericString(cells.get(col+row));
+          const num=netString(cells.get(col+row));
           if(num===null)continue;
           const key=currentClass+'|'+trial+'|'+subject;
           if(records.has(key)&&Number(records.get(key))!==Number(num))
@@ -260,7 +260,7 @@ window.YKS_TEMPLATE_BASE64 = 'UEsDBBQAAAAIAMpYal3gXgbPHgEAAMsCAAAPAAAAeGwvd29ya2
   const sourceInput=q('source-file'),targetInput=q('target-file'),sourceDrop=q('source-drop'),
     targetTitle=q('target-title'),targetSubtitle=q('target-subtitle'),run=q('run-button'),
     results=q('results'),errorBox=q('error-box'),showPreview=q('show-preview');
-  const trNumber=n=>Number(n).toLocaleString('tr-TR',{maximumFractionDigits:6});
+  const trNumber=n=>Number(n).toLocaleString('tr-TR',{maximumFractionDigits:2});
   function setBusy(busy){
     state.busy=busy;
     run.disabled=!state.source||busy;
