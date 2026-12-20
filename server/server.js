@@ -15,6 +15,8 @@ const MAX_BODY = 4096;
 const SCRYPT = { N: 32768, r: 8, p: 1, keylen: 32 };
 const LOCK_FAILS = 5;
 const LOCK_WINDOW_MS = 15 * 60 * 1000;
+// Kullanıcı adı: düz ad (ör. sahizer) veya e-posta (ör. sahizer@sahizer.com); küçük harf.
+const USER_RE = /^(?=.{2,64}$)[a-z0-9._+-]+(?:@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})?$/;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 // Yalnızca bu adlar giriş yapmadan açılabilir.
@@ -41,9 +43,9 @@ function parseUsers(raw) {
   const users = new Map();
   for (const entry of String(raw || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean)) {
     const i = entry.indexOf(':');
-    const name = entry.slice(0, i).trim().toLocaleLowerCase('tr');
+    const name = entry.slice(0, i).trim().toLowerCase();
     const hash = entry.slice(i + 1).trim();
-    if (i < 1 || !/^[a-z0-9._-]{2,64}$/.test(name)) throw new ConfigError(`AUTH_USERS: geçersiz kullanıcı adı “${entry.slice(0, Math.max(i, 0))}”.`);
+    if (i < 1 || !USER_RE.test(name)) throw new ConfigError(`AUTH_USERS: geçersiz kullanıcı adı “${entry.slice(0, Math.max(i, 0))}”.`);
     if (!parseHash(hash)) throw new ConfigError(`AUTH_USERS: “${name}” için parola özeti geçersiz. server/kullanici-ekle.js ile üret.`);
     if (users.has(name)) throw new ConfigError(`AUTH_USERS: “${name}” iki kez tanımlı.`);
     users.set(name, hash);
@@ -238,7 +240,7 @@ function createApp(config) {
     if (!sameOrigin(config, req)) return send(res, 403, 'Yasak');
     if (!String(req.headers['content-type'] || '').startsWith('application/x-www-form-urlencoded')) return redirect(res, '/login?hata=1');
     const form = new URLSearchParams(await readBody(req));
-    const user = String(form.get('kullanici') || '').trim().toLocaleLowerCase('tr').slice(0, 64);
+    const user = String(form.get('kullanici') || '').trim().toLowerCase().slice(0, 64);
     const password = String(form.get('parola') || '');
     const next = safeNext(form.get('sonraki'));
     const back = `/login?${new URLSearchParams({ hata: '1', ...(next !== '/' ? { sonraki: next } : {}) })}`;
@@ -320,4 +322,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { loadConfig, createApp, hashPassword, verifyPassword, createSession, readSession, safeNext, ConfigError };
+module.exports = { USER_RE, loadConfig, createApp, hashPassword, verifyPassword, createSession, readSession, safeNext, ConfigError };

@@ -6,12 +6,12 @@ const http = require('node:http');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
-const { loadConfig, createApp, hashPassword, createSession, readSession, safeNext } = require('../server/server.js');
+const { USER_RE, loadConfig, createApp, hashPassword, createSession, readSession, safeNext } = require('../server/server.js');
 
 const PASSWORD = 'dogru-parola-123';
 const env = {
   SESSION_SECRET: randomBytes(32).toString('base64url'),
-  AUTH_USERS: `sahizer:${hashPassword(PASSWORD)},rehber:${hashPassword('baska-parola-456')}`,
+  AUTH_USERS: `sahizer@sahizer.com:${hashPassword(PASSWORD)},rehber:${hashPassword('baska-parola-456')}`,
   COOKIE_SECURE: 'false',
   PUBLIC_DIR: path.join(__dirname, '..'),
 };
@@ -69,7 +69,7 @@ test('sunucu kodu, testler ve gizli dosyalar sunulmaz', async () => {
 });
 
 test('hatalı parola ve bilinmeyen kullanıcı aynı yanıtı alır', async () => {
-  const wrong = await login('sahizer', 'yanlis-parola');
+  const wrong = await login('sahizer@sahizer.com', 'yanlis-parola');
   const unknown = await login('yok', 'yanlis-parola');
   for (const res of [wrong, unknown]) {
     assert.equal(res.status, 303);
@@ -79,7 +79,7 @@ test('hatalı parola ve bilinmeyen kullanıcı aynı yanıtı alır', async () =
 });
 
 test('doğru giriş oturum açar, sayfalar ve API açılır, çıkış kapatır', async () => {
-  const res = await login('Sahizer', PASSWORD);
+  const res = await login('SAHIZER@Sahizer.com', PASSWORD);
   assert.equal(res.status, 303);
   assert.equal(res.headers.get('location'), '/ogretmen-panosu');
   const setCookie = res.headers.get('set-cookie');
@@ -89,7 +89,7 @@ test('doğru giriş oturum açar, sayfalar ve API açılır, çıkış kapatır'
   assert.equal((await get('/', cookie)).status, 200);
   assert.equal((await get('/ogretmen-panosu-engine.js', cookie)).status, 200);
   const me = await (await get('/api/me', cookie)).json();
-  assert.equal(me.kullanici, 'sahizer');
+  assert.equal(me.kullanici, 'sahizer@sahizer.com');
   assert.equal((await get('/login', cookie)).status, 303, 'girişliyken giriş ekranı uygulamaya yönlendirir');
 
   const out = await fetch(base + '/api/logout', { method: 'POST', redirect: 'manual', headers: { cookie } });
@@ -98,7 +98,7 @@ test('doğru giriş oturum açar, sayfalar ve API açılır, çıkış kapatır'
 });
 
 test('değiştirilmiş, süresi dolmuş veya kaldırılmış kullanıcının çerezi geçersizdir', async () => {
-  const token = createSession(config, 'sahizer');
+  const token = createSession(config, 'sahizer@sahizer.com');
   assert.ok(readSession(config, token));
   const parts = token.split('.');
   const forged = [parts[0], Buffer.from('rehber').toString('base64url'), ...parts.slice(2)].join('.');
@@ -112,15 +112,15 @@ test('değiştirilmiş, süresi dolmuş veya kaldırılmış kullanıcının çe
 });
 
 test('tarayıcının aynı siteden gönderdiği form kabul edilir (Origin: null olsa da)', async () => {
-  const res = await login('sahizer', PASSWORD, { origin: 'null', 'sec-fetch-site': 'same-origin' });
+  const res = await login('sahizer@sahizer.com', PASSWORD, { origin: 'null', 'sec-fetch-site': 'same-origin' });
   assert.equal(res.status, 303);
   assert.match(res.headers.get('set-cookie') || '', /sahizer_oturum=/);
-  assert.equal((await login('sahizer', PASSWORD, { origin: 'null' })).status, 403, 'Sec-Fetch-Site yoksa null köken reddedilir');
+  assert.equal((await login('sahizer@sahizer.com', PASSWORD, { origin: 'null' })).status, 403, 'Sec-Fetch-Site yoksa null köken reddedilir');
 });
 
 test('başka siteden gelen giriş ve çıkış istekleri reddedilir', async () => {
-  assert.equal((await login('sahizer', PASSWORD, { origin: 'https://kotu.example' })).status, 403);
-  assert.equal((await login('sahizer', PASSWORD, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await login('sahizer@sahizer.com', PASSWORD, { origin: 'https://kotu.example' })).status, 403);
+  assert.equal((await login('sahizer@sahizer.com', PASSWORD, { 'sec-fetch-site': 'cross-site' })).status, 403);
   const out = await fetch(base + '/api/logout', { method: 'POST', redirect: 'manual', headers: { origin: 'https://kotu.example' } });
   assert.equal(out.status, 403);
 });
@@ -130,6 +130,11 @@ test('art arda hatalı denemeden sonra hesap geçici olarak kilitlenir', async (
   const locked = await login('rehber', 'baska-parola-456');
   assert.match(locked.headers.get('location'), /hata=kilit/);
   assert.equal(locked.headers.get('set-cookie'), null);
+});
+
+test('kullanıcı adı düz ad veya e-posta olabilir', () => {
+  for (const ok of ['sahizer', 'sahizer@sahizer.com', 'rehber.ogretmen@okul.k12.tr']) assert.ok(USER_RE.test(ok), ok);
+  for (const bad of ['a', 'Sahizer@Sahizer.com', 'x@y', 'a b@c.com', 'a:b@c.com', 'x'.repeat(65)]) assert.ok(!USER_RE.test(bad), bad);
 });
 
 test('yönlendirme hedefi yalnızca site içi yollar olabilir', () => {

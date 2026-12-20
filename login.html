@@ -39,8 +39,8 @@
       <form method="post" action="/api/login" id="login-form" autocomplete="on">
         <input type="hidden" name="sonraki" id="next" value="/">
         <label class="field">
-          <span>Kullanıcı adı</span>
-          <input name="kullanici" id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="64" autofocus>
+          <span>E-posta</span>
+          <input type="email" name="kullanici" id="username" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required maxlength="64" placeholder="ornek@sahizer.com" autofocus>
         </label>
         <label class="field">
           <span>Parola</span>
@@ -63,7 +63,7 @@
       var next = params.get('sonraki');
       if (next && next.charAt(0) === '/' && next.charAt(1) !== '/') document.getElementById('next').value = next;
       if (params.get('hata') === 'kilit') { error.textContent = 'Çok fazla hatalı deneme yapıldı. 15 dakika sonra tekrar dene.'; error.hidden = false; }
-      else if (params.get('hata')) { error.textContent = 'Kullanıcı adı veya parola hatalı.'; error.hidden = false; }
+      else if (params.get('hata')) { error.textContent = 'E-posta veya parola hatalı.'; error.hidden = false; }
       if (params.get('cikis')) { info.textContent = 'Çıkış yapıldı.'; info.hidden = false; }
       if (params.get('sure')) { info.textContent = 'Oturum süren doldu, yeniden giriş yap.'; info.hidden = false; }
       var password = document.getElementById('password'), toggle = document.getElementById('toggle-password');

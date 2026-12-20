@@ -1,12 +1,12 @@
 'use strict';
 // Kullanım:
-//   node server/kullanici-ekle.js <kullanıcı-adı>   → parolayı sorar, AUTH_USERS için satır yazar
+//   node server/kullanici-ekle.js <kullanıcı-adı veya e-posta>   → parolayı sorar, AUTH_USERS için satır yazar
 //   node server/kullanici-ekle.js --gizli-anahtar    → SESSION_SECRET için rastgele değer üretir
 // Parola ekrana yazılmaz; çıktıdaki özet parolanın kendisini içermez.
 
 const { randomBytes } = require('node:crypto');
 const readline = require('node:readline');
-const { hashPassword } = require('./server.js');
+const { hashPassword, USER_RE } = require('./server.js');
 
 function askHidden(question) {
   return new Promise(resolve => {
@@ -28,9 +28,9 @@ async function main() {
     console.log(randomBytes(32).toString('base64url'));
     return;
   }
-  const user = String(arg || '').trim().toLocaleLowerCase('tr');
-  if (!/^[a-z0-9._-]{2,64}$/.test(user)) {
-    console.error('Kullanım: node server/kullanici-ekle.js <kullanıcı-adı>  (küçük harf, rakam, . _ -)');
+  const user = String(arg || '').trim().toLowerCase();
+  if (!USER_RE.test(user)) {
+    console.error('Kullanım: node server/kullanici-ekle.js <kullanıcı-adı veya e-posta>  (ör. sahizer@sahizer.com)');
     process.exit(2);
   }
   let password;
