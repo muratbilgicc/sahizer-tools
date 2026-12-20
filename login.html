@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Giriş · Sahizer</title>
+  <link rel="stylesheet" href="studio.css">
+  <style>
+    body { align-items: center; justify-content: center; padding: 24px 16px; }
+    .login { width: 100%; max-width: 380px; }
+    .login-brand { display: flex; align-items: center; gap: 10px; justify-content: center; margin-bottom: 18px; font-weight: 700; font-size: 1.05rem; }
+    .login-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); padding: 26px 24px 22px; }
+    .login-card h1 { margin: 0; font-size: 1.2rem; letter-spacing: -0.02em; }
+    .login-card > p { margin: 4px 0 18px; color: var(--ink-tertiary); font-size: 0.84rem; }
+    .field { display: block; margin-bottom: 14px; }
+    .field span { display: block; font-size: 0.8rem; font-weight: 600; color: var(--ink-secondary); margin-bottom: 5px; }
+    .field input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 0.92rem; }
+    .field input:focus { outline: 2px solid var(--emerald); outline-offset: 1px; border-color: var(--emerald); }
+    .password { position: relative; }
+    .password input { padding-right: 70px; }
+    .password button { position: absolute; right: 6px; top: 6px; height: 30px; padding: 0 9px; border: 0; border-radius: 6px; background: var(--surface-muted); color: var(--ink-secondary); font-size: 0.75rem; font-weight: 600; }
+    .login-card .btn-primary { width: 100%; height: 42px; margin-top: 4px; font-size: 0.9rem; }
+    .notice { margin: 0 0 14px; padding: 10px 12px; border-radius: 9px; font-size: 0.82rem; line-height: 1.45; }
+    .notice.error { background: var(--red-soft); border: 1px solid var(--red-border); color: var(--red-ink); }
+    .notice.info { background: var(--emerald-soft); border: 1px solid var(--emerald-border); color: var(--emerald-dark); }
+    .caps { display: block; margin-top: 5px; font-size: 0.74rem; color: var(--amber-ink); }
+    .login-foot { margin-top: 14px; text-align: center; font-size: 0.75rem; color: var(--ink-tertiary); line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main class="login">
+    <div class="login-brand"><span class="brand-mark" aria-hidden="true">S</span><span>Sahizer</span><span class="brand-badge">Excel Stüdyosu</span></div>
+    <section class="login-card" aria-labelledby="login-title">
+      <h1 id="login-title">Giriş yap</h1>
+      <p>Devam etmek için kurum hesabınla giriş yap.</p>
+      <p class="notice error" id="error" role="alert" hidden></p>
+      <p class="notice info" id="info" role="status" hidden></p>
+      <form method="post" action="/api/login" id="login-form" autocomplete="on">
+        <input type="hidden" name="sonraki" id="next" value="/">
+        <label class="field">
+          <span>Kullanıcı adı</span>
+          <input name="kullanici" id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="64" autofocus>
+        </label>
+        <label class="field">
+          <span>Parola</span>
+          <span class="password">
+            <input type="password" name="parola" id="password" autocomplete="current-password" required maxlength="256">
+            <button type="button" id="toggle-password" aria-controls="password" aria-pressed="false">Göster</button>
+          </span>
+          <span class="caps" id="caps" hidden>Caps Lock açık.</span>
+        </label>
+        <button type="submit" class="btn-primary" id="submit">Giriş yap</button>
+      </form>
+    </section>
+    <p class="login-foot">Hesabın yoksa veya parolanı unuttuysan kurum yöneticisine başvur.<br>Excel dosyaları yalnızca tarayıcında işlenir.</p>
+  </main>
+  <script>
+    (function () {
+      'use strict';
+      var params = new URLSearchParams(location.search);
+      var error = document.getElementById('error'), info = document.getElementById('info');
+      var next = params.get('sonraki');
+      if (next && next.charAt(0) === '/' && next.charAt(1) !== '/') document.getElementById('next').value = next;
+      if (params.get('hata') === 'kilit') { error.textContent = 'Çok fazla hatalı deneme yapıldı. 15 dakika sonra tekrar dene.'; error.hidden = false; }
+      else if (params.get('hata')) { error.textContent = 'Kullanıcı adı veya parola hatalı.'; error.hidden = false; }
+      if (params.get('cikis')) { info.textContent = 'Çıkış yapıldı.'; info.hidden = false; }
+      if (params.get('sure')) { info.textContent = 'Oturum süren doldu, yeniden giriş yap.'; info.hidden = false; }
+      var password = document.getElementById('password'), toggle = document.getElementById('toggle-password');
+      toggle.addEventListener('click', function () {
+        var show = password.type === 'password';
+        password.type = show ? 'text' : 'password';
+        toggle.textContent = show ? 'Gizle' : 'Göster';
+        toggle.setAttribute('aria-pressed', String(show));
+        password.focus();
+      });
+      password.addEventListener('keyup', function (e) {
+        if (e.getModifierState) document.getElementById('caps').hidden = !e.getModifierState('CapsLock');
+      });
+      var username = document.getElementById('username');
+      try { if (params.get('hata')) username.value = sessionStorage.getItem('sahizer.kullanici') || ''; } catch (e) { /* depolama kapalı */ }
+      document.getElementById('login-form').addEventListener('submit', function () {
+        try { sessionStorage.setItem('sahizer.kullanici', username.value); } catch (e) { /* depolama kapalı */ }
+        var button = document.getElementById('submit');
+        button.disabled = true;
+        button.textContent = 'Giriş yapılıyor…';
+      });
+      if (params.get('hata')) password.focus();
+    })();
+  </script>
+</body>
+</html>

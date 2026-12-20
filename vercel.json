@@ -1,7 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/sinif-netleri", "destination": "/sinif-netleri.html" }
+    { "source": "/sinif-netleri", "destination": "/sinif-netleri.html" },
+    { "source": "/ogretmen-panosu", "destination": "/ogretmen-panosu.html" }
   ],
   "headers": [
     {

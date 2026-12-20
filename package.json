@@ -1,0 +1,11 @@
+{
+  "name": "sahizer-tools",
+  "private": true,
+  "description": "Sahizer Excel Stüdyosu — giriş korumalı statik sunucu",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test tests/auth.test.cjs",
+    "kullanici-ekle": "node server/kullanici-ekle.js"
+  },
+  "engines": { "node": ">=22" }
+}

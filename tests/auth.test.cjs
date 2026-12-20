@@ -1,0 +1,154 @@
+'use strict';
+// Giriş sistemi testleri. Çalıştır: node --test tests/auth.test.cjs
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
+const { loadConfig, createApp, hashPassword, createSession, readSession, safeNext } = require('../server/server.js');
+
+const PASSWORD = 'dogru-parola-123';
+const env = {
+  SESSION_SECRET: randomBytes(32).toString('base64url'),
+  AUTH_USERS: `sahizer:${hashPassword(PASSWORD)},rehber:${hashPassword('baska-parola-456')}`,
+  COOKIE_SECURE: 'false',
+  PUBLIC_DIR: path.join(__dirname, '..'),
+};
+
+let server, base, config;
+test.before(async () => {
+  config = loadConfig(env);
+  server = http.createServer(createApp(config));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+test.after(() => new Promise(resolve => server.close(resolve)));
+
+const get = (p, cookie) => fetch(base + p, { redirect: 'manual', headers: cookie ? { cookie } : {} });
+function login(user, password, extra = {}) {
+  return fetch(base + '/api/login', {
+    method: 'POST', redirect: 'manual',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', ...extra },
+    body: new URLSearchParams({ kullanici: user, parola: password, sonraki: '/ogretmen-panosu' }),
+  });
+}
+const cookieOf = res => (res.headers.get('set-cookie') || '').split(';')[0];
+
+test('giriş yapılmadan sayfalar giriş ekranına yönlendirir', async () => {
+  for (const p of ['/', '/index.html', '/sinif-netleri', '/ogretmen-panosu.html']) {
+    const res = await get(p);
+    assert.equal(res.status, 303, p);
+    assert.match(res.headers.get('location'), /^\/login/, p);
+  }
+  assert.equal((await get('/ogretmen-panosu')).headers.get('location'), '/login?sonraki=%2Fogretmen-panosu');
+});
+
+test('giriş yapılmadan uygulama dosyaları ve API 401 döner', async () => {
+  for (const p of ['/workbook.js', '/ogretmen-panosu-engine.js', '/oturum.js', '/ogretmen-panosu.css']) {
+    assert.equal((await get(p)).status, 401, p);
+  }
+  assert.equal((await get('/api/me')).status, 401);
+});
+
+test('giriş ekranı ve stil dosyası herkese açıktır, güvenlik başlıkları vardır', async () => {
+  const res = await get('/login');
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /action="\/api\/login"/);
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal((await get('/studio.css')).status, 200);
+  assert.equal((await get('/healthz')).status, 200);
+});
+
+test('sunucu kodu, testler ve gizli dosyalar sunulmaz', async () => {
+  for (const p of ['/server/server.js', '/tests/auth.test.cjs', '/package.json', '/.env.example', '/Dockerfile', '/%2e%2e/server/server.js', '/..%2fserver%2fserver.js']) {
+    const res = await get(p);
+    assert.ok([303, 401, 404].includes(res.status) && res.status !== 200, `${p} → ${res.status}`);
+  }
+});
+
+test('hatalı parola ve bilinmeyen kullanıcı aynı yanıtı alır', async () => {
+  const wrong = await login('sahizer', 'yanlis-parola');
+  const unknown = await login('yok', 'yanlis-parola');
+  for (const res of [wrong, unknown]) {
+    assert.equal(res.status, 303);
+    assert.match(res.headers.get('location'), /^\/login\?hata=1/);
+    assert.equal(res.headers.get('set-cookie'), null);
+  }
+});
+
+test('doğru giriş oturum açar, sayfalar ve API açılır, çıkış kapatır', async () => {
+  const res = await login('Sahizer', PASSWORD);
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/ogretmen-panosu');
+  const setCookie = res.headers.get('set-cookie');
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /SameSite=Lax/);
+  const cookie = cookieOf(res);
+  assert.equal((await get('/', cookie)).status, 200);
+  assert.equal((await get('/ogretmen-panosu-engine.js', cookie)).status, 200);
+  const me = await (await get('/api/me', cookie)).json();
+  assert.equal(me.kullanici, 'sahizer');
+  assert.equal((await get('/login', cookie)).status, 303, 'girişliyken giriş ekranı uygulamaya yönlendirir');
+
+  const out = await fetch(base + '/api/logout', { method: 'POST', redirect: 'manual', headers: { cookie } });
+  assert.equal(out.status, 303);
+  assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
+});
+
+test('değiştirilmiş, süresi dolmuş veya kaldırılmış kullanıcının çerezi geçersizdir', async () => {
+  const token = createSession(config, 'sahizer');
+  assert.ok(readSession(config, token));
+  const parts = token.split('.');
+  const forged = [parts[0], Buffer.from('rehber').toString('base64url'), ...parts.slice(2)].join('.');
+  assert.equal(readSession(config, forged), null, 'kullanıcı adı değiştirilmiş');
+  assert.equal(readSession(config, token, Date.now() + (config.sessionSeconds + 5) * 1000), null, 'süresi dolmuş');
+  const other = loadConfig({ ...env, SESSION_SECRET: randomBytes(32).toString('base64url') });
+  assert.equal(readSession(other, token), null, 'farklı anahtar');
+  const removed = loadConfig({ ...env, AUTH_USERS: `rehber:${hashPassword('baska-parola-456')}` });
+  assert.equal(readSession(removed, token), null, 'kullanıcı ortamdan çıkarılmış');
+  assert.equal((await get('/', `sahizer_oturum=${forged}`)).status, 303);
+});
+
+test('tarayıcının aynı siteden gönderdiği form kabul edilir (Origin: null olsa da)', async () => {
+  const res = await login('sahizer', PASSWORD, { origin: 'null', 'sec-fetch-site': 'same-origin' });
+  assert.equal(res.status, 303);
+  assert.match(res.headers.get('set-cookie') || '', /sahizer_oturum=/);
+  assert.equal((await login('sahizer', PASSWORD, { origin: 'null' })).status, 403, 'Sec-Fetch-Site yoksa null köken reddedilir');
+});
+
+test('başka siteden gelen giriş ve çıkış istekleri reddedilir', async () => {
+  assert.equal((await login('sahizer', PASSWORD, { origin: 'https://kotu.example' })).status, 403);
+  assert.equal((await login('sahizer', PASSWORD, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  const out = await fetch(base + '/api/logout', { method: 'POST', redirect: 'manual', headers: { origin: 'https://kotu.example' } });
+  assert.equal(out.status, 403);
+});
+
+test('art arda hatalı denemeden sonra hesap geçici olarak kilitlenir', async () => {
+  for (let i = 0; i < 5; i++) await login('rehber', 'yanlis-' + i);
+  const locked = await login('rehber', 'baska-parola-456');
+  assert.match(locked.headers.get('location'), /hata=kilit/);
+  assert.equal(locked.headers.get('set-cookie'), null);
+});
+
+test('yönlendirme hedefi yalnızca site içi yollar olabilir', () => {
+  assert.equal(safeNext('/ogretmen-panosu'), '/ogretmen-panosu');
+  assert.equal(safeNext('/sinif-netleri.html?sinav=lgs'), '/sinif-netleri.html?sinav=lgs');
+  for (const bad of ['//kotu.example', 'https://kotu.example', '/\\kotu.example', '/login', 'javascript:alert(1)']) {
+    assert.equal(safeNext(bad), '/', bad);
+  }
+});
+
+test('eksik yapılandırmada sunucu başlamaz', () => {
+  const run = extra => spawnSync(process.execPath, [path.join(__dirname, '../server/server.js')], {
+    env: { PATH: process.env.PATH, PORT: '0', ...extra }, encoding: 'utf8', timeout: 10000,
+  });
+  const none = run({});
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /SESSION_SECRET/);
+  assert.match(none.stderr, /AUTH_USERS/);
+  const badHash = run({ SESSION_SECRET: env.SESSION_SECRET, AUTH_USERS: 'sahizer:duzparola' });
+  assert.equal(badHash.status, 1);
+  assert.match(badHash.stderr, /özeti geçersiz/);
+});

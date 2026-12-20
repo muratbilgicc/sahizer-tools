@@ -24,19 +24,62 @@ Genel **YKS Şube Netlerini Aktar** ekranında boş şablon ve ayrı TYT/AYT sat
 
 LGS ekranında 8. Sınıf Şube Gelişim Raporu veya LGS sınav raporu yüklenebilir. Sınav adından deneme numarası önerilir ve şubelerin Türkçe, Matematik, Fen Bilimleri, İnkılap Tarihi ve İngilizce netleri hedef dosyanın LGS sayfasına aktarılır.
 
-## Calistirma
+## Öğretmen Başarı Panosu
 
-index.html dosyasini bir tarayicida acin.
+Üst menüdeki **Öğretmen Panosu** (`ogretmen-panosu.html`), Sınıf Ders Netleri dosyasındaki “Derse giren öğretmen” tablolarından her öğretmenin girdiği şube–dersleri bulur ve deneme bazlı başarıyı gösterir.
+
+- Öğretmen, şube (ör. “12 tm a”) veya ders adıyla Türkçe karakterden bağımsız arama ve branş filtresi.
+- Öğretmen başına genel başarı gidişatı, okul ortalamasına göre fark, branş içi sıra, gelişim ve şube–ders bazında grafikler.
+- Netler soru sayısına bölünerek başarı yüzdesine çevrilir. Soru sayıları **Soru sayıları** düğmesinden düzenlenebilir (TYT/AYT matematik–geometri ayrımı varsayılan olarak 30+10).
+- **Veri kontrolü**: soru sayısını aşan netler, ani değişimler, tam 0 netler, eksik denemeler ve öğretmeni atanmamış dersler.
+- Öğretmen raporu veya filtrelenen tüm öğretmenlerin raporları yazdırılabilir / PDF alınabilir.
+- Yeni deneme eklendiğinde güncel Excel’i **Güncel Excel’i yükle** ile seçmek yeterlidir; eklenen denemeler bildirilir. Son yüklenen veri yalnızca o tarayıcıda (localStorage) saklanır.
+
+## Giriş ve sunucu
+
+Uygulama yalnızca giriş yapan kullanıcılara açılır. `server/server.js` (Node.js 22, ek paket yok) hem sayfaları sunar hem de girişi doğrular:
+
+- Giriş yapılmadan yalnızca giriş ekranı (`/login`), `studio.css` ve `/healthz` açılır. Diğer sayfalar giriş ekranına yönlendirir, uygulama dosyaları 401 döner.
+- Parolalar scrypt özetiyle saklanır. Oturum 8 saatlik, HttpOnly ve SameSite=Lax, HMAC ile imzalı bir çerezdir. Sunucu tarafında oturum tutulmaz, bu yüzden birden çok kopya aynı `SESSION_SECRET` ile sorunsuz çalışır.
+- Başka siteden gelen giriş ve çıkış istekleri reddedilir. Aynı kullanıcı adıyla 5 hatalı denemede hesap 15 dakika kilitlenir; kilit kopya başına bellekte tutulur.
+- Girişler, başarısız denemeler ve çıkışlar stdout'a JSON satırı olarak yazılır (kullanıcı adı ve IP; parola asla yazılmaz).
+- Çıkışta tarayıcıda saklanan öğretmen panosu verisi silinir.
+
+### Ortam değişkenleri
+
+| Değişken | Açıklama |
+| --- | --- |
+| `SESSION_SECRET` | Zorunlu. `node server/kullanici-ekle.js --gizli-anahtar` ile üretilir. Değiştirilirse tüm oturumlar kapanır. |
+| `AUTH_USERS` | Zorunlu. `kullanici:özet` biçiminde, virgülle ayrılmış liste. Özet `node server/kullanici-ekle.js <kullanici>` ile üretilir (parola en az 10 karakter). Listeden çıkarılan kullanıcının açık oturumu da hemen geçersiz olur. |
+| `SESSION_HOURS` | Oturum süresi (saat), varsayılan 8. |
+| `TRUST_PROXY` | Coolify/Traefik arkasında `true`: gerçek istemci IP'si `X-Forwarded-For`'dan okunur. |
+| `COOKIE_SECURE` | Varsayılan `true` (yalnızca HTTPS). Yerel `http://localhost` denemesinde `false`. |
+| `PORT` | Varsayılan Docker'da 80, doğrudan çalıştırmada 8080. |
+
+Eksik veya hatalı yapılandırmada sunucu başlamaz ve neyin eksik olduğunu yazar.
+
+### Coolify
+
+1. Uygulamayı Dockerfile ile derle; port 80 kalır, sağlık denetimi `/healthz`.
+2. Environment Variables bölümüne `SESSION_SECRET`, `AUTH_USERS` ve `TRUST_PROXY=true` ekle.
+3. Yeni kullanıcı için `AUTH_USERS` sonuna `,yenikullanici:özet` ekleyip yeniden başlat.
+
+### Yerel çalıştırma
+
+```bash
+cp .env.example .env   # değerleri doldur, COOKIE_SECURE=false
+node --env-file=.env server/server.js
+```
 
 ## Test
 
-`npm install --no-save playwright` ve `npx playwright install chromium` sonrasinda `node tests/engine.test.cjs` calistirin. Mevcut bir Chromium tabanli tarayici icin `BROWSER_EXECUTABLE` tanimlanabilir.
+Giriş sistemi: `npm test` (veya `node --test tests/auth.test.cjs`). Ek paket gerekmez.
 
-Testler sentetik verilerle sinif/ders/deneme eslestirmesini, dolu hucrelerin korunmasini, XML namespace destegini, mukerrer hucre olusmamasini ve bicim XML'inin degismemesini kontrol eder.
+Excel motoru: `npm install --no-save playwright` ve `npx playwright install chromium` sonrasinda `node tests/engine.test.cjs` calistirin. Mevcut bir Chromium tabanli tarayici icin `BROWSER_EXECUTABLE` tanimlanabilir.
 
-## GitHub Pages
+## GitHub Pages / Vercel
 
-Settings > Pages > Deploy from a branch > main / (root) > Save.
+Bu barındırma türleri yalnızca statik dosya sunar ve giriş kontrolünü çalıştıramaz; uygulama orada girişsiz açık kalır. Canlı kullanım için Docker (Coolify) kullan.
 
 ## Lisans
 
@@ -44,4 +87,4 @@ Gomulu JSZip 3.10.1, MIT/GPLv3 lisanslidir; telif bildirimi jszip.min.js basinda
 
 ## Erişim
 
-Giriş sistemi geçici olarak kaldırıldı. Uygulama bağlantısı doğrudan açılır. Uygulamaya yüklenen Excel dosyaları tarayıcı içinde işlenir. Site herkese açık olduğundan hassas dosyaların gizliliği için bağlantı paylaşımını dikkatle yönetin.
+Uygulamaya yalnızca `AUTH_USERS` içindeki kullanıcılar giriş yapabilir. Excel dosyaları yine tarayıcı içinde işlenir, sunucuya yüklenmez.
