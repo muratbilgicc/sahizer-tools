@@ -180,3 +180,5 @@
   body.printing-all .op-print-root { display: block; }
   .op-report + .op-report { break-before: page; }
 }
+
+.op-loading { color: var(--ink-tertiary); font-size: 0.86rem; padding: 24px 2px; }

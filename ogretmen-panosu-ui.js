@@ -411,15 +411,40 @@
     $('branch-filter').replaceChildren(el('option', { value: '' }, 'Tüm branşlar'), ...m.branches.map(b => el('option', { value: b }, b)));
     $('branch-filter').value = m.branches.includes(state.branch) ? state.branch : '';
     state.branch = $('branch-filter').value;
-    $('data-status').textContent = `Kaynak: ${m.source} · ${m.trials.length ? m.trials[0] + '–' + m.trials[m.trials.length - 1] + '. denemeler' : 'deneme yok'} · ${m.teachers.length} öğretmen · yüklenme: ${dateFmt.format(new Date(m.loadedAt))}`;
+    $('data-status').textContent = `Kaynak: ${m.source} · ${m.trials.length ? m.trials[0] + '–' + m.trials[m.trials.length - 1] + '. denemeler' : 'deneme yok'} · ${m.teachers.length} öğretmen · yüklenme: ${dateFmt.format(new Date(dataset.savedAt || m.loadedAt))}${dataset.savedBy ? ' · ' + dataset.savedBy : ''}`;
     $('empty-state').hidden = true;
     $('dashboard').hidden = false;
     $('head-actions').hidden = false;
-    if (notice) {
-      $('update-box').replaceChildren(el('span', {}, notice), el('button', { type: 'button', 'aria-label': 'Kapat', onclick: () => { $('update-box').hidden = true; } }, '×'));
-      $('update-box').hidden = false;
-    }
+    if (notice) setNotice(notice);
     render();
+  }
+
+  function setNotice(notice) {
+    $('update-box').replaceChildren(el('span', {}, notice), el('button', { type: 'button', 'aria-label': 'Kapat', onclick: () => { $('update-box').hidden = true; } }, '×'));
+    $('update-box').hidden = false;
+  }
+
+  // ---------- Sunucudaki ortak veri ----------
+  // Sunucu (server/server.js) giriş yapanlara ortak veriyi verir. Statik sunucuda (yerel deneme)
+  // uç yoktur; o zaman tarayıcıdaki kopya kullanılır.
+  const API = '/api/pano-verisi';
+  const validData = d => d && d.version === 1 && Array.isArray(d.assignments) && d.assignments.length > 0;
+
+  async function fetchFromServer() {
+    try {
+      const res = await fetch(API, { cache: 'no-store', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (res.status === 200) { const d = await res.json(); return validData(d) ? { status: 'ok', data: d } : { status: 'bos' }; }
+      if (res.status === 404 && /json/.test(res.headers.get('content-type') || '')) return { status: 'bos' };
+      return { status: 'yok' };
+    } catch { return { status: 'yok' }; }
+  }
+
+  async function saveToServer(dataset) {
+    try {
+      const res = await fetch(API, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dataset) });
+      if (res.ok) return { ok: true };
+      return { ok: false, reason: res.status === 503 || res.status === 404 ? 'kapali' : 'hata' };
+    } catch { return { ok: false, reason: 'hata' }; }
   }
 
   async function loadFile(file) {
@@ -439,8 +464,12 @@
           ? `Güncellendi: ${added.map(t => t + '.').join(', ')} deneme eklendi (${added.map(t => after.panels.filter(p => p.points.some(d => d.t === t)).length).join(', ')} şube–ders).`
           : `Güncellendi: yeni deneme yok${filled > 0 ? `, ${filled} yeni net değeri eklendi` : ''}.`;
       }
-      if (!writeJson(STORE_DATA, dataset)) notice += ' (Tarayıcı depolaması dolu; veri bu oturumla sınırlı.)';
-      applyDataset(dataset, notice);
+      writeJson(STORE_DATA, dataset);
+      applyDataset(dataset, notice + ' Kaydediliyor…');
+      const saved = await saveToServer(dataset);
+      setNotice(notice + (saved.ok ? ' Sunucuya kaydedildi; giriş yapan herkes bu veriyi görür.'
+        : saved.reason === 'kapali' ? ' Sunucuda saklama kapalı; veri yalnızca bu tarayıcıda.'
+        : ' Sunucuya kaydedilemedi, veri şimdilik yalnızca bu tarayıcıda. Bağlantını kontrol edip dosyayı yeniden yükle.'));
     } catch (err) {
       showError(err && err.message ? err.message : 'Dosya okunamadı.');
     }
@@ -505,10 +534,25 @@
   });
 
   // ---------- Boot ----------
-  const saved = readJson(STORE_DATA);
-  if (saved && saved.version === 1 && saved.assignments?.length) {
-    try { applyDataset(saved, null); } catch { $('empty-state').hidden = false; }
-  } else {
+  // Sırayla: sunucudaki ortak veri → (sunucu boşsa) bu tarayıcıdaki kopya, sunucuya da kaydedilir → Excel yükleme ekranı.
+  (async () => {
+    const local = readJson(STORE_DATA);
+    const remote = await fetchFromServer();
+    $('loading-state').hidden = true;
+    try {
+      if (remote.status === 'ok') {
+        writeJson(STORE_DATA, remote.data);
+        return applyDataset(remote.data, null);
+      }
+      if (validData(local)) {
+        applyDataset(local, null);
+        if (remote.status === 'bos') {
+          const saved = await saveToServer(local);
+          if (saved.ok) setNotice('Bu tarayıcıdaki veri sunucuya kaydedildi; artık giriş yapan herkes bu veriyle açar.');
+        }
+        return;
+      }
+    } catch { /* bozuk veri: yükleme ekranına düş */ }
     $('empty-state').hidden = false;
-  }
+  })();
 })();

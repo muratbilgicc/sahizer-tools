@@ -12,6 +12,8 @@ const { createHmac, randomBytes, scryptSync, timingSafeEqual } = require('node:c
 
 const SESSION_SECONDS_DEFAULT = 8 * 60 * 60;
 const MAX_BODY = 4096;
+const MAX_DATA_BODY = 5 * 1024 * 1024; // öğretmen panosu verisi (JSON); gerçek dosya ~150 KB
+const DATA_FILE = 'ogretmen-panosu.json';
 const SCRYPT = { N: 32768, r: 8, p: 1, keylen: 32 };
 const LOCK_FAILS = 5;
 const LOCK_WINDOW_MS = 15 * 60 * 1000;
@@ -69,6 +71,8 @@ function loadConfig(env = process.env) {
     cookieName: secure ? '__Host-sahizer_oturum' : 'sahizer_oturum',
     trustProxy: env.TRUST_PROXY === 'true' || env.TRUST_PROXY === '1',
     publicDir: path.resolve(env.PUBLIC_DIR || path.join(__dirname, '..')),
+    // Öğretmen panosu verisinin kalıcı klasörü (Coolify'da Persistent Storage). Boşsa sunucuda saklanmaz.
+    dataDir: env.DATA_DIR ? path.resolve(env.DATA_DIR) : null,
     port: Number(env.PORT || 8080),
   };
 }
@@ -210,13 +214,13 @@ function safeNext(value) {
   return /^\/(?:[a-z0-9-]+(?:\.html)?)?(?:\?[\w=&%.-]*)?$/i.test(v) && !v.startsWith('//') && !v.startsWith('/login') ? v : '/';
 }
 
-function readBody(req) {
+function readBody(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', chunk => {
       size += chunk.length;
-      if (size > MAX_BODY) { reject(Object.assign(new Error('büyük'), { status: 413 })); req.destroy(); return; }
+      if (size > limit) { reject(Object.assign(new Error('büyük'), { status: 413 })); req.destroy(); return; }
       chunks.push(chunk);
     });
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
@@ -259,6 +263,47 @@ function createApp(config) {
     return redirect(res, next, cookieHeader(config, createSession(config, user), config.sessionSeconds));
   }
 
+  // ---------- Öğretmen panosu verisi ----------
+  // Excel tarayıcıda okunur; sunucuya yalnızca çıkarılan netler ve öğretmen eşleşmeleri (JSON) gelir.
+  function validDataset(d) {
+    return d && typeof d === 'object' && d.version === 1 && typeof d.source === 'string' && d.source.length <= 300 &&
+      d.sheets && typeof d.sheets === 'object' && !Array.isArray(d.sheets) &&
+      Array.isArray(d.assignments) && d.assignments.length > 0 && d.assignments.length <= 20000 &&
+      d.assignments.every(a => a && typeof a.teacher === 'string' && typeof a.cls === 'string' && typeof a.sheet === 'string');
+  }
+  async function panelData(req, res, session) {
+    if (!config.dataDir) return json(res, 503, { hata: 'Sunucuda veri saklama kapalı (DATA_DIR tanımlı değil).' });
+    const file = path.join(config.dataDir, DATA_FILE);
+    const noStore = { 'Cache-Control': 'no-store' };
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      let body;
+      try { body = await fs.promises.readFile(file); } catch (e) {
+        if (e.code === 'ENOENT') return json(res, 404, { hata: 'Henüz veri yüklenmedi.' }, noStore);
+        throw e;
+      }
+      res.writeHead(200, { ...SECURITY_HEADERS, ...noStore, 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length });
+      return res.end(req.method === 'HEAD' ? undefined : body);
+    }
+    if (req.method !== 'PUT') return send(res, 405, '', { Allow: 'GET, HEAD, PUT' });
+    if (!sameOrigin(config, req)) return send(res, 403, 'Yasak');
+    if (!String(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 415, { hata: 'JSON bekleniyor.' });
+    let data;
+    try { data = JSON.parse(await readBody(req, MAX_DATA_BODY)); } catch (e) {
+      if (e.status === 413) throw e;
+      return json(res, 400, { hata: 'Veri okunamadı.' });
+    }
+    if (!validDataset(data)) return json(res, 400, { hata: 'Veri biçimi beklenen gibi değil.' });
+    data.savedBy = session.user;
+    data.savedAt = new Date().toISOString();
+    const body = JSON.stringify(data);
+    await fs.promises.mkdir(config.dataDir, { recursive: true });
+    const tmp = path.join(config.dataDir, `.${DATA_FILE}.${process.pid}.${randomBytes(4).toString('hex')}`);
+    await fs.promises.writeFile(tmp, body, { mode: 0o600 });
+    await fs.promises.rename(tmp, file); // aynı klasörde rename atomiktir: okuyan yarım dosya görmez
+    log('pano_verisi_kaydedildi', { kullanici: session.user, kaynak: data.source, bayt: body.length, ip: clientIp(config, req) });
+    return json(res, 200, { kaydedildi: true, savedAt: data.savedAt }, noStore);
+  }
+
   return async function handle(req, res) {
     try {
       const url = new URL(req.url, 'http://yerel');
@@ -280,6 +325,10 @@ function createApp(config) {
       if (route === '/api/me') {
         if (!session) return json(res, 401, { girisYapildi: false });
         return json(res, 200, { girisYapildi: true, kullanici: session.user, bitis: new Date(session.expiry * 1000).toISOString() });
+      }
+      if (route === '/api/pano-verisi') {
+        if (!session) return json(res, 401, { hata: 'Giriş gerekli' });
+        return await panelData(req, res, session);
       }
 
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, '', { Allow: 'GET, HEAD' });
@@ -308,7 +357,12 @@ function start(env = process.env) {
   const server = http.createServer(createApp(config));
   server.headersTimeout = 15000;
   server.requestTimeout = 30000;
-  server.listen(config.port, () => log('sunucu_basladi', { port: config.port, kullaniciSayisi: config.users.size, guvenliCerez: config.secure }));
+  let veri = 'kapali';
+  if (config.dataDir) {
+    try { fs.mkdirSync(config.dataDir, { recursive: true }); fs.accessSync(config.dataDir, fs.constants.W_OK); veri = 'yazilabilir'; }
+    catch (e) { veri = 'yazilamiyor'; log('veri_klasoru_hatasi', { klasor: config.dataDir, hata: e.code }); }
+  }
+  server.listen(config.port, () => log('sunucu_basladi', { port: config.port, kullaniciSayisi: config.users.size, guvenliCerez: config.secure, veriKlasoru: veri }));
   const stop = () => server.close(() => process.exit(0));
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
@@ -322,4 +376,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { USER_RE, loadConfig, createApp, hashPassword, verifyPassword, createSession, readSession, safeNext, ConfigError };
+module.exports = { MAX_DATA_BODY, USER_RE, loadConfig, createApp, hashPassword, verifyPassword, createSession, readSession, safeNext, ConfigError };

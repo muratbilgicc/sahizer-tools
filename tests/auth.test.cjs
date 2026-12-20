@@ -6,7 +6,9 @@ const http = require('node:http');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
-const { USER_RE, loadConfig, createApp, hashPassword, createSession, readSession, safeNext } = require('../server/server.js');
+const fs = require('node:fs');
+const os = require('node:os');
+const { MAX_DATA_BODY, USER_RE, loadConfig, createApp, hashPassword, createSession, readSession, safeNext } = require('../server/server.js');
 
 const PASSWORD = 'dogru-parola-123';
 const env = {
@@ -14,6 +16,7 @@ const env = {
   AUTH_USERS: `sahizer@sahizer.com:${hashPassword(PASSWORD)},rehber:${hashPassword('baska-parola-456')}`,
   COOKIE_SECURE: 'false',
   PUBLIC_DIR: path.join(__dirname, '..'),
+  DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'sahizer-veri-')),
 };
 
 let server, base, config;
@@ -23,7 +26,7 @@ test.before(async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-test.after(() => new Promise(resolve => server.close(resolve)));
+test.after(() => new Promise(resolve => server.close(resolve)).then(() => fs.rmSync(env.DATA_DIR, { recursive: true, force: true })));
 
 const get = (p, cookie) => fetch(base + p, { redirect: 'manual', headers: cookie ? { cookie } : {} });
 function login(user, password, extra = {}) {
@@ -156,4 +159,46 @@ test('eksik yapılandırmada sunucu başlamaz', () => {
   const badHash = run({ SESSION_SECRET: env.SESSION_SECRET, AUTH_USERS: 'sahizer:duzparola' });
   assert.equal(badHash.status, 1);
   assert.match(badHash.stderr, /özeti geçersiz/);
+});
+
+test('öğretmen panosu verisi sunucuda saklanır ve yalnızca giriş yapana verilir', async () => {
+  const API = base + '/api/pano-verisi';
+  const sample = { version: 1, source: 'SINIF DERS NETLERİ.xlsx', loadedAt: '2026-12-20T10:00:00.000Z',
+    sheets: { TM: { session: {}, columns: [], classes: {} } }, assignments: [{ sheet: 'TM', cls: '12 TM A', subject: 'MATEMATİK', teacher: 'Hilal Alaca' }], warnings: [] };
+  const put = (cookie, body, headers = {}) => fetch(API, { method: 'PUT', headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}), ...headers }, body });
+
+  assert.equal((await fetch(API)).status, 401, 'girişsiz okunamaz');
+  assert.equal((await put(null, JSON.stringify(sample))).status, 401, 'girişsiz yazılamaz');
+
+  const cookie = cookieOf(await login('sahizer@sahizer.com', PASSWORD));
+  assert.ok(cookie, 'giriş yapılabildi');
+  assert.equal((await fetch(API, { headers: { cookie } })).status, 404, 'henüz veri yok');
+  assert.equal((await put(cookie, JSON.stringify(sample), { origin: 'https://kotu.example' })).status, 403, 'başka siteden yazılamaz');
+  assert.equal((await put(cookie, '{bozuk')).status, 400);
+  assert.equal((await put(cookie, JSON.stringify({ ...sample, assignments: [] }))).status, 400, 'boş veri reddedilir');
+  assert.equal((await put(cookie, JSON.stringify({ ...sample, version: 2 }))).status, 400);
+  assert.equal((await fetch(API, { method: 'PUT', headers: { cookie, 'content-type': 'text/plain' }, body: 'x' })).status, 415);
+  const big = await put(cookie, JSON.stringify({ ...sample, pad: 'x'.repeat(MAX_DATA_BODY) })).catch(e => ({ status: 'kesildi', e }));
+  assert.ok(big.status === 413 || big.status === 'kesildi', `çok büyük veri reddedilir (${big.status})`);
+
+  const ok = await put(cookie, JSON.stringify(sample));
+  assert.equal(ok.status, 200);
+  const res = await fetch(API, { headers: { cookie } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  const back = await res.json();
+  assert.equal(back.assignments[0].teacher, 'Hilal Alaca');
+  assert.equal(back.savedBy, 'sahizer@sahizer.com');
+  assert.ok(Date.parse(back.savedAt));
+  assert.deepEqual(fs.readdirSync(env.DATA_DIR), ['ogretmen-panosu.json'], 'geçici dosya kalmaz');
+});
+
+test('DATA_DIR tanımlı değilse veri ucu kapalıdır', async () => {
+  const off = loadConfig({ ...env, DATA_DIR: '' });
+  const srv = http.createServer(createApp(off));
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const cookie = `sahizer_oturum=${createSession(off, 'rehber')}`;
+  const res = await fetch(`http://127.0.0.1:${srv.address().port}/api/pano-verisi`, { headers: { cookie } });
+  assert.equal(res.status, 503);
+  await new Promise(r => srv.close(r));
 });

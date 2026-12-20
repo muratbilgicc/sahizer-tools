@@ -33,7 +33,7 @@ LGS ekranında 8. Sınıf Şube Gelişim Raporu veya LGS sınav raporu yükleneb
 - Netler soru sayısına bölünerek başarı yüzdesine çevrilir. Soru sayıları **Soru sayıları** düğmesinden düzenlenebilir (TYT/AYT matematik–geometri ayrımı varsayılan olarak 30+10).
 - **Veri kontrolü**: soru sayısını aşan netler, ani değişimler, tam 0 netler, eksik denemeler ve öğretmeni atanmamış dersler.
 - Öğretmen raporu veya filtrelenen tüm öğretmenlerin raporları yazdırılabilir / PDF alınabilir.
-- Yeni deneme eklendiğinde güncel Excel’i **Güncel Excel’i yükle** ile seçmek yeterlidir; eklenen denemeler bildirilir. Son yüklenen veri yalnızca o tarayıcıda (localStorage) saklanır.
+- Yeni deneme eklendiğinde güncel Excel’i **Güncel Excel’i yükle** ile seçmek yeterlidir; eklenen denemeler bildirilir. Son yüklenen veri sunucuda saklanır; giriş yapan herkes pano açıldığında bu veriyi görür.
 
 ## Giriş ve sunucu
 
@@ -55,6 +55,7 @@ Uygulama yalnızca giriş yapan kullanıcılara açılır. `server/server.js` (N
 | `TRUST_PROXY` | Coolify/Traefik arkasında `true`: gerçek istemci IP'si `X-Forwarded-For`'dan okunur. |
 | `COOKIE_SECURE` | Varsayılan `true` (yalnızca HTTPS). Yerel `http://localhost` denemesinde `false`. |
 | `PORT` | Varsayılan Docker'da 80, doğrudan çalıştırmada 8080. |
+| `DATA_DIR` | Öğretmen panosunun ortak verisinin klasörü. Docker'da `/app/data`; Coolify'da bu yola kalıcı depolama bağlanmalı. Boşsa veri yalnızca tarayıcıda kalır. |
 
 Eksik veya hatalı yapılandırmada sunucu başlamaz ve neyin eksik olduğunu yazar.
 
@@ -62,7 +63,8 @@ Eksik veya hatalı yapılandırmada sunucu başlamaz ve neyin eksik olduğunu ya
 
 1. Uygulamayı Dockerfile ile derle; port 80 kalır, sağlık denetimi `/healthz`.
 2. Environment Variables bölümüne `SESSION_SECRET`, `AUTH_USERS` ve `TRUST_PROXY=true` ekle.
-3. Yeni kullanıcı için `AUTH_USERS` sonuna `,yenikullanici:özet` ekleyip yeniden başlat.
+3. Persistent Storage bölümünde `/app/data` yoluna bir volume bağla. Öğretmen panosunun verisi burada tutulur; bağlanmazsa her dağıtımda silinir.
+4. Yeni kullanıcı için `AUTH_USERS` sonuna `,yenikullanici:özet` ekleyip yeniden başlat.
 
 ### Yerel çalıştırma
 
@@ -87,4 +89,4 @@ Gomulu JSZip 3.10.1, MIT/GPLv3 lisanslidir; telif bildirimi jszip.min.js basinda
 
 ## Erişim
 
-Uygulamaya yalnızca `AUTH_USERS` içindeki kullanıcılar giriş yapabilir. Excel dosyaları yine tarayıcı içinde işlenir, sunucuya yüklenmez.
+Uygulamaya yalnızca `AUTH_USERS` içindeki kullanıcılar giriş yapabilir. Excel dosyaları tarayıcı içinde işlenir, dosyanın kendisi sunucuya yüklenmez. Öğretmen panosunda Excel'den çıkarılan netler ve öğretmen eşleşmeleri sunucuda (`DATA_DIR`) saklanır ve yalnızca giriş yapanlara verilir; böylece pano her bilgisayarda son yüklenen veriyle açılır.

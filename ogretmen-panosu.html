@@ -88,13 +88,15 @@
 
     <input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 
+    <p class="op-loading" id="loading-state" role="status">Pano verisi yükleniyor…</p>
+
     <section class="panel op-empty" id="empty-state" hidden>
       <button type="button" id="dropzone" class="dropzone op-drop" aria-label="Sınıf Ders Netleri Excel dosyasını seç">
         <span class="dropzone-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 15V3m0 0-4 4m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
         <strong>Sınıf Ders Netleri Excel’ini seç veya sürükle</strong>
         <span>TM, MF, TS, TYT ve LGS sayfaları ile “Derse giren öğretmen” tablosu olan dosya (.xlsx)</span>
       </button>
-      <p class="op-note">Dosya yalnızca bu tarayıcıda işlenir ve hiçbir yere gönderilmez. Son yüklenen veri bu bilgisayarda saklanır; yeni deneme eklendiğinde güncel Excel’i yüklemen yeterli.</p>
+      <p class="op-note">Excel dosyası bu tarayıcıda okunur, dosyanın kendisi sunucuya gönderilmez. Panonun kullandığı netler ve öğretmen eşleşmeleri sunucuda saklanır ve yalnızca giriş yapan kullanıcılara gösterilir. Yeni deneme eklendiğinde güncel Excel’i yüklemen yeterli; pano herkes için güncellenir.</p>
     </section>
 
     <div id="error-box" class="alert-error" role="alert" hidden></div>
