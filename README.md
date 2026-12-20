@@ -79,14 +79,25 @@ Giriş sistemi: `npm test` (veya `node --test tests/auth.test.cjs`). Ek paket ge
 
 Excel motoru: `npm install --no-save playwright` ve `npx playwright install chromium` sonrasinda `node tests/engine.test.cjs` calistirin. Mevcut bir Chromium tabanli tarayici icin `BROWSER_EXECUTABLE` tanimlanabilir.
 
-## GitHub Pages / Vercel
+## Statik barındırma
 
-Bu barındırma türleri yalnızca statik dosya sunar ve giriş kontrolünü çalıştıramaz; uygulama orada girişsiz açık kalır. Canlı kullanım için Docker (Coolify) kullan.
+GitHub Pages, Vercel gibi yalnızca statik dosya sunan ortamlar giriş kontrolünü çalıştıramaz; bu yüzden depoda bunlara ait ayar yok. Canlı kullanım için Docker (Coolify) kullan.
 
 ## Lisans
 
 Gomulu JSZip 3.10.1, MIT/GPLv3 lisanslidir; telif bildirimi jszip.min.js basindadir.
 
-## Erişim
+## Erişim ve saklanan veriler
 
-Uygulamaya yalnızca `AUTH_USERS` içindeki kullanıcılar giriş yapabilir. Excel dosyaları tarayıcı içinde işlenir, dosyanın kendisi sunucuya yüklenmez. Öğretmen panosunda Excel'den çıkarılan netler ve öğretmen eşleşmeleri sunucuda (`DATA_DIR`) saklanır ve yalnızca giriş yapanlara verilir; böylece pano her bilgisayarda son yüklenen veriyle açılır.
+Uygulamaya yalnızca `AUTH_USERS` içindeki kullanıcılar giriş yapabilir. Excel dosyaları tarayıcıda işlenir. Sunucu (`DATA_DIR`, yalnızca giriş yapanlara açık) şunları saklar:
+
+| Yol | İçerik |
+| --- | --- |
+| `ogretmen-panosu.json` | Panonun kullandığı netler ve öğretmen eşleşmeleri |
+| `pano/` | Pano verisinin son 10 sürümü (panodaki "Önceki sürümler" ile geri yüklenir) |
+| `dosyalar/takip/`, `dosyalar/yks/` | Araçlardan indirilen son ana Excel dosyaları, son 10 sürüm |
+| `ayarlar.json` | Panonun soru sayıları |
+
+Şube Netlerini Aktar aracında güncel Excel indirildiğinde dosya `dosyalar/takip/` altına kaydedilir ve Öğretmen Panosu aynı dosyadan kendiliğinden güncellenir. Araçlar bir sonraki açılışta "Son kaydedilen dosyayı kullan" düğmesini gösterir.
+
+**Yedek:** Kalıcı depolama (`/app/data`) için Coolify'da yedek tanımlı değilse, panodaki "Ana dosyayı indir" düğmesiyle son ana Excel ara sıra bilgisayara indirilebilir; pano bu dosyadan yeniden kurulabilir.

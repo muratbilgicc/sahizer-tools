@@ -353,6 +353,7 @@
           : 'En fazla iki YKS (12’ler + Mezun) ve bir LGS raporu ekleyebilirsin.', true);
       return;
     }
+    window.SahizerDepo.setWorking(true);
     setLoading(true);
     invalidate();
     message(files.length === 1 ? 'Rapor inceleniyor…' : 'Raporlar inceleniyor…');
@@ -430,8 +431,9 @@
     targetMode = mode;
     if (file) targetFile = file;
     const existing = mode === 'file';
-    get('target-badge').textContent = existing ? 'Kurum dosyası' : 'Hazır şablon';
-    get('target-title').textContent = existing ? targetFile.name : 'Yerleşik boş Sınıf Ders Netleri şablonu';
+    get('target-badge').textContent = existing ? 'Okulun takip dosyası' : 'Boş şablon';
+    get('target-title').textContent = existing ? targetFile.name : 'Boş Sınıf Ders Netleri şablonu — indirilen dosyada okulun öğretmen ve şube bilgileri olmaz';
+    window.SahizerDepo.setWorking(true);
     get('selected-target').hidden = false;
     targetPicker.setAttribute('aria-pressed', String(existing));
     chooseTemplate.setAttribute('aria-pressed', String(!existing));
@@ -473,6 +475,7 @@
   });
 
   clearAllBtn.addEventListener('click', () => {
+    window.SahizerDepo.setWorking(false);
     reports.YKS = [];
     reports.LGS = [];
     targetMode = null;
@@ -719,8 +722,8 @@
       if (request !== revision) return;
       const exams = new Map(data.sections.map(({ session, trial }) => [session, trial]));
       const title = [...exams].map(([session, trial]) => `${session} ${trial}. Deneme`).join(' + ');
-      const baseName = file ? file.name.replace(/\.xlsx$/i, '') : 'SINIF DERS NETLERİ';
-      prepared = { ...data, filename: `${baseName} - ${title}.xlsx` };
+      // Dosya adı her denemede uzamasın: okulun dosyası kendi adıyla iner.
+      prepared = { ...data, title, filename: file ? file.name : 'SINIF DERS NETLERİ.xlsx' };
       render(prepared, file?.name || 'Yerleşik boş şablon', new Set(exams.values()), overwrite);
       message('Önizleme hazır. Sekmelerden kontrol edip Excel’i indirebilirsin.');
       if (scroll) {
@@ -762,6 +765,24 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
+  // İndirilen dosyayı son takip dosyası olarak saklar ve Öğretmen Panosu'nu aynı dosyadan günceller.
+  async function saveEverywhere(blob, filename) {
+    const depo = window.SahizerDepo;
+    const saved = await depo.putFile('takip', blob, filename);
+    if (saved.unavailable) return `"${filename}" İndirilenler klasörüne kaydedildi.`;
+    if (!saved.ok) return `"${filename}" indirildi, ancak sunucuya kaydedilemedi. Öğretmen Panosu'nu güncellemek için dosyayı panoda yükle.`;
+    let pano = '';
+    try {
+      const dataset = window.OgretmenPanosuEngine.extract(await window.NetWorkbook.loadWorkbook(new Uint8Array(await blob.arrayBuffer())), filename);
+      const res = await depo.putDataset(dataset);
+      pano = res.ok ? ' Öğretmen Panosu da güncellendi.' : ' Öğretmen Panosu güncellenemedi; panoda dosyayı yükleyebilirsin.';
+    } catch {
+      pano = ' Dosyada öğretmen bilgisi olmadığı için Öğretmen Panosu güncellenmedi.';
+    }
+    depo.offerRecent(get('target-recent'), 'takip', file => selectTarget('file', file));
+    return `"${filename}" indirildi ve son takip dosyası olarak kaydedildi.${pano}`;
+  }
+
   exportButton.addEventListener('click', async () => {
     if (!prepared || exporting) return;
     const current = prepared;
@@ -773,7 +794,8 @@
       const blob = await current.generate();
       if (prepared !== current) return;
       download(blob, current.filename);
-      downloadStatus.textContent = 'İndirme başlatıldı — güncel Excel dosyasını İndirilenler klasöründen açabilirsin.';
+      downloadStatus.textContent = `"${current.filename}" indirildi (${current.title}). Sunucuya kaydediliyor…`;
+      downloadStatus.textContent = await saveEverywhere(blob, current.filename);
     } catch (error) {
       if (prepared === current) {
         downloadStatus.setAttribute('data-error', '');
@@ -787,6 +809,7 @@
 
   renderReports(new Set());
   showReadiness();
+  window.SahizerDepo.offerRecent(get('target-recent'), 'takip', file => selectTarget('file', file));
   for (const control of [target, reportInput, reportDrop, targetPicker, chooseTemplate, templateDownload]) {
     control.disabled = false;
   }

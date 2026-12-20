@@ -142,9 +142,10 @@
         const points = [];
         for (const t of trials) {
           if (!(t in own)) continue;
-          const all = Object.values(sheet.classes).map(c => c[column]?.[t]).filter(v => v !== undefined);
-          const avg = mean(all);
-          points.push({ t, net: own[t], avg, n: all.length, pct: count ? own[t] / count * 100 : null, avgPct: count ? avg / count * 100 : null });
+          // Adil karşılaştırma: öğretmenin kendi şubesi ortalamaya katılmaz (n = karşılaştırılan diğer şube sayısı).
+          const others = Object.entries(sheet.classes).filter(([cls]) => cls !== a.cls).map(([, c]) => c[column]?.[t]).filter(v => v !== undefined);
+          const avg = mean(others);
+          points.push({ t, net: own[t], avg, n: others.length, pct: count ? own[t] / count * 100 : null, avgPct: count ? avg / count * 100 : null });
         }
         const panel = {
           id: panels.length, teacher: a.teacher, sheet: a.sheet, cls: a.cls, column, session, subject,
@@ -153,7 +154,7 @@
         panel.title = `${a.cls} · ${session} ${subject}`;
         const last = points[points.length - 1] || null;
         panel.last = last;
-        panel.comparable = Boolean(last && last.n > 1);
+        panel.comparable = Boolean(last && last.n >= 1);
         panel.gapPct = panel.comparable && count ? last.pct - last.avgPct : null;
         panel.gapNet = panel.comparable ? last.net - last.avg : null;
         const first = points[0];
@@ -207,10 +208,12 @@
       t.issues = t.panels.flatMap(p => p.issues).filter(i => i.level !== 'info');
       // Genel başarı: her denemede, karşılaştırılabilen şube–derslerin ortalama başarı yüzdesi ve aynı ölçekteki okul ortalaması.
       t.overall = trials.map(trial => {
-        const pts = t.panels.filter(p => p.questions).map(p => p.points.find(d => d.t === trial && d.n > 1)).filter(Boolean);
+        const pts = t.panels.filter(p => p.questions).map(p => p.points.find(d => d.t === trial && d.n >= 1)).filter(Boolean);
         return pts.length ? { t: trial, pct: mean(pts.map(d => d.pct)), avgPct: mean(pts.map(d => d.avgPct)), n: pts.length } : null;
       }).filter(Boolean);
       t.lastPct = t.overall.length ? t.overall[t.overall.length - 1].pct : null;
+      // Az veri: tek karşılaştırılabilir şube–ders ya da tek deneme. Sıralamaya katılmaz, ekranda işaretlenir.
+      t.lowData = t.comparable < 2 || t.overall.length < 2;
       t.searchText = fold([t.name, ...t.subjects, ...t.branches, ...t.classes].join(' '));
     }
     // Branş içi sıralama (ortalamaya göre fark, yüksekten düşüğe).
@@ -220,7 +223,7 @@
       branches.get(t.branch).push(t);
     }
     for (const list of branches.values()) {
-      const ranked = list.filter(t => t.gapPct !== null).sort((a, b) => b.gapPct - a.gapPct);
+      const ranked = list.filter(t => t.gapPct !== null && !t.lowData).sort((a, b) => b.gapPct - a.gapPct);
       list.forEach(t => { t.rank = ranked.indexOf(t) + 1 || null; t.rankOf = ranked.length; });
     }
     return {

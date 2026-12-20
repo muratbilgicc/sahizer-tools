@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="ogretmen-panosu.css">
   <script src="jszip.min.js" defer></script>
   <script src="workbook.js" defer></script>
+  <script src="ortak-depo.js" defer></script>
   <script src="ogretmen-panosu-engine.js" defer></script>
   <script src="ogretmen-panosu-ui.js" defer></script>
   <script src="oturum.js" defer></script>
@@ -15,7 +16,7 @@
 <body class="op">
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="sinif-netleri.html">
+      <a class="brand" href="ogretmen-panosu.html">
         <span class="brand-mark" aria-hidden="true">S</span>
         <span>Sahizer</span>
         <span class="brand-badge">Excel Stüdyosu</span>
@@ -55,15 +56,15 @@
       <div class="guide-item">
         <span class="guide-num">2</span>
         <div>
-          <strong>Okul ortalaması ve fark</strong>
-          <p>Aynı alandaki (TM, MF, TYT, TS, LGS) tüm şubelerin o ders ve denemedeki ortalamasıdır. “+5 puan”, şubenin bu ortalamadan 5 yüzde puanı yüksek olduğu anlamına gelir.</p>
+          <strong>Diğer şubelerin ortalaması ve fark</strong>
+          <p>Aynı alandaki (TM, MF, TYT, TS, LGS) diğer şubelerin o ders ve denemedeki ortalamasıdır; öğretmenin kendi şubesi bu ortalamaya katılmaz. “+5 puan”, şubenin bu ortalamadan 5 yüzde puanı yüksek olduğu anlamına gelir.</p>
         </div>
       </div>
       <div class="guide-item">
         <span class="guide-num">3</span>
         <div>
           <strong>Gelişim</strong>
-          <p>İlk denemedeki farkla son denemedeki fark arasındaki değişimdir. Pozitifse öğretmenin şubeleri okul ortalamasına göre ilerlemiştir; sınavın zorluğundan etkilenmez.</p>
+          <p>İlk denemedeki farkla son denemedeki fark arasındaki değişimdir. Pozitifse öğretmenin şubeleri diğer şubelerin ortalamasına göre ilerlemiştir; sınavın zorluğundan etkilenmez.</p>
         </div>
       </div>
     </div>
@@ -78,6 +79,8 @@
         <p id="data-status">Sınıf Ders Netleri dosyasındaki “Derse giren öğretmen” tablolarına göre şubelerin deneme bazlı başarısı.</p>
       </div>
       <div class="op-head-actions" id="head-actions" hidden>
+        <a class="btn-ghost" id="download-master" href="/api/dosyalar/takip" hidden title="Sunucuda kayıtlı son Sınıf Ders Netleri dosyası (yedek)">Ana dosyayı indir</a>
+        <button type="button" class="btn-ghost" id="open-versions">Önceki sürümler</button>
         <button type="button" class="btn-ghost" id="open-questions">Soru sayıları</button>
         <button type="button" class="btn-primary" id="update-excel">
           <svg viewBox="0 0 24 24"><path d="M12 15V3m0 0-4 4m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
@@ -96,30 +99,52 @@
         <strong>Sınıf Ders Netleri Excel’ini seç veya sürükle</strong>
         <span>TM, MF, TS, TYT ve LGS sayfaları ile “Derse giren öğretmen” tablosu olan dosya (.xlsx)</span>
       </button>
-      <p class="op-note">Excel dosyası bu tarayıcıda okunur, dosyanın kendisi sunucuya gönderilmez. Panonun kullandığı netler ve öğretmen eşleşmeleri sunucuda saklanır ve yalnızca giriş yapan kullanıcılara gösterilir. Yeni deneme eklendiğinde güncel Excel’i yüklemen yeterli; pano herkes için güncellenir.</p>
+      <p class="op-note">Excel dosyası bu tarayıcıda okunur. Panonun kullandığı netler ve öğretmen eşleşmeleri okul sunucusunda saklanır ve yalnızca giriş yapan kullanıcılara gösterilir. Şube Netlerini Aktar aracında güncel Excel’i indirdiğinde pano kendiliğinden güncellenir. Yeni deneme eklendiğinde güncel Excel’i yüklemen yeterli; pano herkes için güncellenir.</p>
     </section>
 
     <div id="error-box" class="alert-error" role="alert" hidden></div>
     <div id="update-box" class="op-update" role="status" hidden></div>
 
-    <div class="op-layout" id="dashboard" hidden>
+    <div id="dashboard" hidden>
+    <div class="op-tabs" role="tablist" aria-label="Pano görünümü">
+      <button type="button" role="tab" id="tab-teacher" aria-controls="content" aria-selected="true">Öğretmen raporu</button>
+      <button type="button" role="tab" id="show-all" aria-controls="content" aria-selected="false">Tüm öğretmenler</button>
+      <button type="button" role="tab" id="show-issues" aria-controls="content" aria-selected="false">Veri kontrolü <span id="issue-count" class="op-pill"></span></button>
+    </div>
+    <div class="op-layout">
       <aside class="op-side" aria-label="Öğretmen arama">
         <label class="op-search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input type="search" id="search" placeholder="Öğretmen, şube veya ders ara" autocomplete="off" aria-describedby="search-count">
         </label>
-        <select id="branch-filter" aria-label="Branş filtresi"><option value="">Tüm branşlar</option></select>
-        <p class="op-count" id="search-count"></p>
-        <ul class="op-list" id="teacher-list" role="listbox" aria-label="Öğretmenler"></ul>
-        <div class="op-side-links">
-          <button type="button" class="op-link" id="show-all">Tüm öğretmenler tablosu</button>
-          <button type="button" class="op-link" id="show-issues">Veri kontrolü <span id="issue-count" class="op-pill"></span></button>
+        <div class="op-side-filters">
+          <select id="branch-filter" aria-label="Branş filtresi"><option value="">Tüm branşlar</option></select>
+          <select id="list-sort" aria-label="Liste sıralaması">
+            <option value="name">Ada göre</option>
+            <option value="gap-desc">Fark: yüksekten düşüğe</option>
+            <option value="gap-asc">Fark: düşükten yükseğe</option>
+          </select>
         </div>
+        <p class="op-count" id="search-count"></p>
+        <p class="op-legend-note"><span class="delta up">▲</span> <span class="delta down">▼</span> Son denemede, aynı ders ve alandaki diğer şubelerin ortalamasına göre fark (yüzde puanı). <span class="op-low">az veri</span>: tek şube–ders ya da tek deneme; sıralamaya katılmaz.</p>
+        <ul class="op-list" id="teacher-list" role="listbox" aria-label="Öğretmenler"></ul>
       </aside>
 
-      <section class="op-content" id="content" tabindex="-1" aria-live="polite"></section>
+      <section class="op-content" id="content" tabindex="-1" role="tabpanel"></section>
+    </div>
     </div>
   </main>
+
+  <dialog id="versions-dialog" class="op-dialog" aria-labelledby="versions-title">
+    <form method="dialog">
+      <h2 id="versions-title">Önceki sürümler</h2>
+      <p class="op-note">Her Excel yüklemesi bir sürüm olarak saklanır (son 10). Yanlış dosya yüklendiyse önceki bir sürümü geri yükleyebilirsin; geri yükleme herkes için geçerli olur.</p>
+      <ul class="op-versions" id="versions-list"></ul>
+      <div class="op-dialog-actions">
+        <button value="cancel" class="btn-ghost">Kapat</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="questions-dialog" class="op-dialog" aria-labelledby="questions-title">
     <form method="dialog">

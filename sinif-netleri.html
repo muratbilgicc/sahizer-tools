@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="studio.css">
   <script src="jszip.min.js" defer></script>
   <script src="workbook.js" defer></script>
+  <script src="ortak-depo.js" defer></script>
+  <script src="ogretmen-panosu-engine.js" defer></script>
   <script src="sinif-netleri-engine.js" defer></script>
   <script src="sinif-netleri-sablon.js" defer></script>
   <script src="sinif-netleri-ui.js" defer></script>
@@ -15,7 +17,7 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="sinif-netleri.html">
+      <a class="brand" href="ogretmen-panosu.html">
         <span class="brand-mark" aria-hidden="true">S</span>
         <span>Sahizer</span>
         <span class="brand-badge">Excel Stüdyosu</span>
@@ -138,14 +140,12 @@
 
           <input type="file" id="target" accept=".xlsx" hidden disabled>
 
+          <div class="recent-host" id="target-recent" hidden></div>
+
           <div class="target-switch" role="group" aria-label="Hedef dosya seçimi">
-            <button type="button" class="target-tab" id="choose-target" aria-pressed="false" disabled>
-              <strong id="target-picker-label">Mevcut dosyayı güncelle</strong>
-              <small id="target-picker-hint">Dosya seç veya bu karta sürükle</small>
-            </button>
-            <button type="button" class="target-tab" id="choose-template" aria-pressed="false" disabled>
-              <strong>Boş şablonla başla</strong>
-              <small>Hazır Sınıf Ders Netleri şablonu</small>
+            <button type="button" class="target-tab target-primary" id="choose-target" aria-pressed="false" disabled>
+              <strong id="target-picker-label">Okulun takip dosyasını güncelle</strong>
+              <small id="target-picker-hint">Önerilen · dosya seç veya bu karta sürükle</small>
             </button>
           </div>
 
@@ -160,7 +160,7 @@
           </div>
 
           <div class="panel-footer">
-            <span class="trial-hint">Dolu hücreler korunur, netler 2 basamağa yuvarlanır.</span>
+            <span class="trial-hint">Dosyan yoksa: <button type="button" class="link-btn inline" id="choose-template" aria-pressed="false" disabled>boş şablonla başla</button></span>
             <button type="button" class="link-btn" id="download-template" disabled>
               <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg>
               Boş şablonu indir

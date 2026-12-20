@@ -13,6 +13,13 @@
       .replace(/Ç/g,'C').replace(/Ö/g,'O').replace(/Ü/g,'U')
       .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '');
   }
+  // Şube anahtarı: "12/12 MF A", "M MF A", "MEZUN MFA" gibi yazımları aynı anahtara indirir.
+  function classKey(value, lgs){
+    const label=String(value ?? '').trim().replace(/^12\s*\/\s*12(?=\s|[A-Z])/i,'12');
+    const key=normalize(label);
+    if(lgs)return key.replace(/^8(?=[A-Z])/,'');
+    return key.replace(/^M(?:ZN)?(?=(?:MF|TM|TYT|TS)[A-Z0-9]+$)/,'MZN');
+  }
   function trialNumber(v){ const match=normalize(v).match(/^(\d+)DENEME(?:SINAVI)?$/); return match ? Number(match[1]) : null; }
   function numericString(v){
     if(v === undefined || v === null || !String(v).trim()) return null;
@@ -227,5 +234,5 @@
     for(const [path,xml] of patches)target.zip.file(path,xml,{createFolders:false});
     return target.zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6},mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   }
-  root.NetWorkbook = { AktarimHatasi, normalize, trialNumber, numericString, netString, loadWorkbook, createStyleBook, patchSheetXml, exportWorkbook };
+  root.NetWorkbook = { AktarimHatasi, normalize, classKey, trialNumber, numericString, netString, loadWorkbook, createStyleBook, patchSheetXml, exportWorkbook };
 })(globalThis);

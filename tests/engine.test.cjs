@@ -44,7 +44,7 @@ const path = require('node:path');
       const original={};
       for(const [name,file] of Object.entries(target.files))if(!file.dir)original[name]=await file.async('string');
       const prepared=await engine.prepare(sourceBytes,await target.generateAsync({type:'uint8array'}));
-      assert(prepared.summary.preserved===5,'Existing numbers, zero, text and blank-result formula must be preserved');
+      assert(prepared.summary.preserved===5,'Existing numbers, zero, text and blank-result formula must be preserved: '+JSON.stringify(prepared.summary));
       const blob=await prepared.generate();
       const exported=await JSZip.loadAsync(await blob.arrayBuffer());
       const sheetXml={};
@@ -99,7 +99,72 @@ const path = require('node:path');
       const plainCells=Array.from(plainMath.getElementsByTagNameNS(ns,'c'));
       assert(plainCells.find(c=>c.getAttribute('r')==='B3').getElementsByTagNameNS(ns,'v')[0].textContent==='13','Default namespace export failed');
       assert(plainCells.length===new Set(plainCells.map(c=>c.getAttribute('r'))).size,'Duplicate cells in default namespace export');
-      return {newValues:added,preserved:5,checks:'keyed matching, numbers/text/formulas/zero preservation, negative/zero import, exact layout/package preservation, repeat import, omitted cells'};
+      // Okulun gerçek dosyası gibi: 3 deneme sütunlu ders blokları (MATEMATİK B–D, GEOMETRİ E–G).
+      const wide=await JSZip.loadAsync(engine.templateBytes());
+      const head=(xml,cols)=>{
+        const r1=cols.map(([c,v])=>`<x:c r="${c}1" t="inlineStr"><x:is><x:t>${v}</x:t></x:is></x:c>`).join('');
+        const r2=['A2','SINIFLAR'];
+        return xml;
+      };
+      const sheetDoc=async p=>new DOMParser().parseFromString(await wide.file(p).async('string'),'application/xml');
+      for(const [p,subjects] of [[paths[1],['MATEMATİK','GEOMETRİ']],[paths[2],['TARİH','COĞRAFYA','FELSEFE']],[paths[3],['FİZİK','KİMYA','BİYOLOJİ']],[paths[0],['TÜRKÇE']]]){
+        const d=await sheetDoc(p);
+        const rows=Array.from(d.getElementsByTagNameNS(ns,'row'));
+        const put=(rowEl,ref,val,isText)=>{
+          let c=Array.from(rowEl.getElementsByTagNameNS(ns,'c')).find(x=>x.getAttribute('r')===ref);
+          if(!c){c=d.createElementNS(ns,rowEl.lookupPrefix(ns)?rowEl.lookupPrefix(ns)+':c':'c');c.setAttribute('r',ref);rowEl.append(c);}
+          while(c.firstChild)c.firstChild.remove();
+          c.removeAttribute('t');
+          if(val===null)return;
+          const pre=rowEl.lookupPrefix(ns)?rowEl.lookupPrefix(ns)+':':'';
+          if(isText){c.setAttribute('t','inlineStr');const is=d.createElementNS(ns,pre+'is'),t=d.createElementNS(ns,pre+'t');t.textContent=val;is.append(t);c.append(is);}
+          else{const v=d.createElementNS(ns,pre+'v');v.textContent=val;c.append(v);}
+        };
+        const sort=rowEl=>{const cs=Array.from(rowEl.getElementsByTagNameNS(ns,'c'));cs.sort((a,b)=>a.getAttribute('r').replace(/\d+/,'').padStart(3,' ').localeCompare(b.getAttribute('r').replace(/\d+/,'').padStart(3,' ')));cs.forEach(c=>rowEl.append(c));};
+        const cols='BCDEFGHIJ'.split('');
+        for(const rowEl of rows){
+          const r=Number(rowEl.getAttribute('r'));
+          for(const c of cols){
+            const idx=cols.indexOf(c),subject=Math.floor(idx/3),trial=idx%3+1;
+            if(subject>=subjects.length){put(rowEl,c+r,null);continue;}
+            if(r===1)put(rowEl,c+r,trial===1?subjects[subject]:null,true);
+            else if(r===2)put(rowEl,c+r,trial+'. DENEME',true);
+            else put(rowEl,c+r,null);
+          }
+          rowEl.removeAttribute('spans');
+          sort(rowEl);
+        }
+        const merges=d.getElementsByTagNameNS(ns,'mergeCells')[0];if(merges)merges.remove();
+        wide.file(p,new XMLSerializer().serializeToString(d));
+      }
+      const wideBytes=await wide.generateAsync({type:'uint8array'});
+      const widePrep=await engine.prepare(sourceBytes,wideBytes);
+      assert(widePrep.summary.trials.join()==='1,2,3','Three trial columns must be detected: '+widePrep.summary.trials.join());
+      const geo=widePrep.rows.find(r=>r.subjectKey==='geometri'&&r.classKey==='12MFA');
+      assert(geo&&geo.trials.map(t=>t.cell).join()==='E3,F3,G3','Geometry must map to E–G: '+(geo&&geo.trials.map(t=>t.cell).join()));
+      assert(geo.trials[0].value==='0'&&geo.trials[1].value==='104'&&geo.trials[2].value===null,'Geometry values by trial');
+      // Dosyalar ters seçilirse yer değiştirilir.
+      const swapped=await engine.prepare(wideBytes,sourceBytes);
+      assert(swapped.swapped&&swapped.summary.filled===widePrep.summary.filled,'Swapped files must be detected');
+      // Farklı dolu hücre: varsayılan korunur, seçenekle güncellenir.
+      const filledOnce=new Uint8Array(await (await widePrep.generate()).arrayBuffer());
+      const changedSrc=await JSZip.loadAsync(sourceBytes);
+      const mf=await changedSrc.file('xl/worksheets/sheet1.xml').async('string');
+      changedSrc.file('xl/worksheets/sheet1.xml',mf.replace('<c r="D7"><v>13</v>','<c r="D7"><v>15.5</v>'));
+      const changedBytes=await changedSrc.generateAsync({type:'uint8array'});
+      const keep=await engine.prepare(changedBytes,filledOnce);
+      assert(keep.summary.differing===1&&keep.summary.updated===0&&keep.patches.size===0,'Differing cell must be kept by default');
+      const over=await engine.prepare(changedBytes,filledOnce,{overwrite:true});
+      assert(over.summary.updated===1,'Overwrite must update the differing cell');
+      const overBook=await NetWorkbook.loadWorkbook(await (await over.generate()).arrayBuffer());
+      assert(overBook.sheets['MATEMATİK'].cells.get('B3')==='15.5','Overwritten value');
+      // Kaynakta olup hedefte sütunu olmayan deneme bildirilir.
+      const src3=await JSZip.loadAsync(sourceBytes);
+      const mf3=await src3.file('xl/worksheets/sheet1.xml').async('string');
+      src3.file('xl/worksheets/sheet1.xml',mf3.replace('</sheetData>','<row r="8"><c r="B8" t="inlineStr"><is><t>3. DENEME</t></is></c><c r="C8"><v>30</v></c></row></sheetData>'));
+      const t3=await engine.prepare(await src3.generateAsync({type:'uint8array'}),await target.generateAsync({type:'uint8array'}));
+      assert(t3.summary.missingTrialColumns.some(x=>x.includes('3. deneme')),'Missing trial column must be reported');
+      return {newValues:added,preserved:5,checks:"dynamic columns, swap, overwrite, missing trial column, "+'keyed matching, numbers/text/formulas/zero preservation, negative/zero import, exact layout/package preservation, repeat import, omitted cells'};
     });
     console.log('PASS',results);
 
@@ -267,7 +332,7 @@ const path = require('node:path');
     await page.locator('#results').waitFor();
     assert.ok((await page.locator('.preview-group h3').allTextContents()).includes('TS · AYT 5. deneme'));
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export').click()]);
-    assert.equal(download.suggestedFilename(), 'SINIF DERS NETLERİ - TYT 4. Deneme + AYT 5. Deneme.xlsx');
+    assert.equal(download.suggestedFilename(), 'SINIF DERS NETLERİ.xlsx', 'dosya adı her denemede uzamaz');
     console.log('PASS shared and separate target trial selection and one Excel download');
 
     const targetBytes = await page.evaluate(() => [...SinifNetleriTemplate()]);
@@ -292,7 +357,7 @@ const path = require('node:path');
     await page.locator('#results').waitFor();
     assert.ok((await page.locator('.preview-group h3').allTextContents()).includes('TS · AYT 4. deneme'));
     const [guidedDownload] = await Promise.all([page.waitForEvent('download'), page.locator('#export').click()]);
-    assert.equal(guidedDownload.suggestedFilename(), 'SINIF DERS NETLERİ (2) - TYT 4. Deneme + AYT 4. Deneme.xlsx');
+    assert.equal(guidedDownload.suggestedFilename(), 'SINIF DERS NETLERİ (2).xlsx');
     console.log('PASS dedicated 12–Mezun navigation, required institution file and one shared trial');
 
     // UI flow: uploading 12th + Mezun reports together in 12-Mezun screen

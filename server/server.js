@@ -14,6 +14,7 @@ const SESSION_SECONDS_DEFAULT = 8 * 60 * 60;
 const MAX_BODY = 4096;
 const MAX_DATA_BODY = 5 * 1024 * 1024; // öğretmen panosu verisi (JSON); gerçek dosya ~150 KB
 const DATA_FILE = 'ogretmen-panosu.json';
+const MAX_FILE_BODY = 15 * 1024 * 1024; // ana Excel dosyaları; tarayıcıdaki sınırla aynı
 const SCRYPT = { N: 32768, r: 8, p: 1, keylen: 32 };
 const LOCK_FAILS = 5;
 const LOCK_WINDOW_MS = 15 * 60 * 1000;
@@ -22,9 +23,10 @@ const USER_RE = /^(?=.{2,64}$)[a-z0-9._+-]+(?:@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 // Yalnızca bu adlar giriş yapmadan açılabilir.
-const PUBLIC_FILES = new Set(['login.html', 'studio.css']);
+const PUBLIC_FILES = new Set(['login.html', 'login.js', 'studio.css']);
 // Kısa adresler.
-const ROUTES = { '/': 'index.html', '/sinif-netleri': 'sinif-netleri.html', '/ogretmen-panosu': 'ogretmen-panosu.html', '/login': 'login.html' };
+// Ana sayfa Öğretmen Panosu'dur; YKS Ders Tablosu index.html ve /yks-tablosu adreslerindedir.
+const ROUTES = { '/': 'ogretmen-panosu.html', '/yks-tablosu': 'index.html', '/sinif-netleri': 'sinif-netleri.html', '/ogretmen-panosu': 'ogretmen-panosu.html', '/login': 'login.html' };
 
 const SECURITY_HEADERS = {
   'X-Frame-Options': 'DENY',
@@ -33,7 +35,7 @@ const SECURITY_HEADERS = {
   'Cache-Control': 'private, no-store, max-age=0',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; " +
     "img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 
@@ -214,6 +216,20 @@ function safeNext(value) {
   return /^\/(?:[a-z0-9-]+(?:\.html)?)?(?:\?[\w=&%.-]*)?$/i.test(v) && !v.startsWith('//') && !v.startsWith('/login') ? v : '/';
 }
 
+function readBuffer(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > limit) { reject(Object.assign(new Error('büyük'), { status: 413 })); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
 function readBody(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -263,45 +279,161 @@ function createApp(config) {
     return redirect(res, next, cookieHeader(config, createSession(config, user), config.sessionSeconds));
   }
 
-  // ---------- Öğretmen panosu verisi ----------
-  // Excel tarayıcıda okunur; sunucuya yalnızca çıkarılan netler ve öğretmen eşleşmeleri (JSON) gelir.
+  // ---------- Ortak veri (yalnızca giriş yapanlar) ----------
+  // Excel dosyaları tarayıcıda işlenir. Sunucu şunları saklar (DATA_DIR, kalıcı depolama):
+  //  - pano/      Öğretmen panosunun çıkarılmış verisi (JSON), son KEEP sürüm
+  //  - dosyalar/  Son ana dosyalar: takip (Sınıf Ders Netleri) ve yks (YKS Ders Tablosu), son KEEP sürüm
+  //  - ayarlar.json  Panonun soru sayıları
+  const KEEP = 10;
+  const FILE_KINDS = { takip: 'Sınıf Ders Netleri', yks: 'YKS Ders Tablosu' };
+  const noStore = { 'Cache-Control': 'no-store' };
+
+  async function writeAtomic(file, body) {
+    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+    const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${randomBytes(4).toString('hex')}`);
+    await fs.promises.writeFile(tmp, body, { mode: 0o600 });
+    await fs.promises.rename(tmp, file); // aynı klasörde rename atomiktir: okuyan yarım dosya görmez
+  }
+  async function readOrNull(file) {
+    try { return await fs.promises.readFile(file); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  }
+  // Sürüm klasörü: <id>.meta.json + <id>.<uzantı>; id zamana göre sıralanır.
+  // Kimlik milisaniyeli ve tekdüze artandır: aynı anda gelen iki kayıt da doğru sıralanır.
+  let lastStamp = 0;
+  const newId = () => {
+    lastStamp = Math.max(Date.now(), lastStamp + 1);
+    return new Date(lastStamp).toISOString().replace(/[-:.]/g, '').replace('T', '-').slice(0, 18) + '-' + randomBytes(3).toString('hex');
+  };
+  const ID_RE = /^\d{8}-\d{9}-[0-9a-f]{6}$/;
+  async function addVersion(dir, ext, body, meta) {
+    const id = newId();
+    await writeAtomic(path.join(dir, `${id}.${ext}`), body);
+    await writeAtomic(path.join(dir, `${id}.meta.json`), JSON.stringify({ id, ...meta }));
+    const ids = (await listVersions(dir)).map(v => v.id);
+    for (const old of ids.slice(KEEP)) {
+      for (const f of [`${old}.${ext}`, `${old}.meta.json`]) await fs.promises.rm(path.join(dir, f), { force: true });
+    }
+    return id;
+  }
+  async function listVersions(dir) {
+    let names;
+    try { names = await fs.promises.readdir(dir); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
+    const metas = [];
+    for (const n of names.filter(n => n.endsWith('.meta.json')).sort().reverse()) {
+      try { metas.push(JSON.parse(await fs.promises.readFile(path.join(dir, n), 'utf8'))); } catch { /* bozuk kayıt atlanır */ }
+    }
+    return metas;
+  }
+  async function jsonBody(req, limit) {
+    if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw Object.assign(new Error('JSON bekleniyor.'), { status: 415 });
+    try { return JSON.parse(await readBody(req, limit)); } catch (e) {
+      if (e.status) throw e;
+      throw Object.assign(new Error('Veri okunamadı.'), { status: 400 });
+    }
+  }
+
   function validDataset(d) {
     return d && typeof d === 'object' && d.version === 1 && typeof d.source === 'string' && d.source.length <= 300 &&
       d.sheets && typeof d.sheets === 'object' && !Array.isArray(d.sheets) &&
       Array.isArray(d.assignments) && d.assignments.length > 0 && d.assignments.length <= 20000 &&
       d.assignments.every(a => a && typeof a.teacher === 'string' && typeof a.cls === 'string' && typeof a.sheet === 'string');
   }
-  async function panelData(req, res, session) {
-    if (!config.dataDir) return json(res, 503, { hata: 'Sunucuda veri saklama kapalı (DATA_DIR tanımlı değil).' });
-    const file = path.join(config.dataDir, DATA_FILE);
-    const noStore = { 'Cache-Control': 'no-store' };
+
+  async function panelData(req, res, session, sub) {
+    const dir = path.join(config.dataDir, 'pano');
+    const current = path.join(config.dataDir, DATA_FILE);
+    if (sub === '/surumler') {
+      if (req.method !== 'GET') return send(res, 405, '', { Allow: 'GET' });
+      return json(res, 200, { surumler: await listVersions(dir) }, noStore);
+    }
+    if (sub === '/geri-al') {
+      if (req.method !== 'POST') return send(res, 405, '', { Allow: 'POST' });
+      if (!sameOrigin(config, req)) return send(res, 403, 'Yasak');
+      const { id } = await jsonBody(req, MAX_BODY);
+      if (!ID_RE.test(String(id))) return json(res, 400, { hata: 'Geçersiz sürüm.' });
+      const body = await readOrNull(path.join(dir, `${id}.json`));
+      if (!body) return json(res, 404, { hata: 'Sürüm bulunamadı.' });
+      await writeAtomic(current, body);
+      log('pano_verisi_geri_alindi', { kullanici: session.user, surum: id, ip: clientIp(config, req) });
+      return json(res, 200, { geriAlindi: true, id }, noStore);
+    }
+    if (sub) return json(res, 404, { hata: 'Bulunamadı' });
     if (req.method === 'GET' || req.method === 'HEAD') {
-      let body;
-      try { body = await fs.promises.readFile(file); } catch (e) {
-        if (e.code === 'ENOENT') return json(res, 404, { hata: 'Henüz veri yüklenmedi.' }, noStore);
-        throw e;
-      }
+      const body = await readOrNull(current);
+      if (!body) return json(res, 404, { hata: 'Henüz veri yüklenmedi.' }, noStore);
       res.writeHead(200, { ...SECURITY_HEADERS, ...noStore, 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length });
       return res.end(req.method === 'HEAD' ? undefined : body);
     }
     if (req.method !== 'PUT') return send(res, 405, '', { Allow: 'GET, HEAD, PUT' });
     if (!sameOrigin(config, req)) return send(res, 403, 'Yasak');
-    if (!String(req.headers['content-type'] || '').startsWith('application/json')) return json(res, 415, { hata: 'JSON bekleniyor.' });
-    let data;
-    try { data = JSON.parse(await readBody(req, MAX_DATA_BODY)); } catch (e) {
-      if (e.status === 413) throw e;
-      return json(res, 400, { hata: 'Veri okunamadı.' });
-    }
+    const data = await jsonBody(req, MAX_DATA_BODY);
     if (!validDataset(data)) return json(res, 400, { hata: 'Veri biçimi beklenen gibi değil.' });
     data.savedBy = session.user;
     data.savedAt = new Date().toISOString();
     const body = JSON.stringify(data);
-    await fs.promises.mkdir(config.dataDir, { recursive: true });
-    const tmp = path.join(config.dataDir, `.${DATA_FILE}.${process.pid}.${randomBytes(4).toString('hex')}`);
-    await fs.promises.writeFile(tmp, body, { mode: 0o600 });
-    await fs.promises.rename(tmp, file); // aynı klasörde rename atomiktir: okuyan yarım dosya görmez
-    log('pano_verisi_kaydedildi', { kullanici: session.user, kaynak: data.source, bayt: body.length, ip: clientIp(config, req) });
-    return json(res, 200, { kaydedildi: true, savedAt: data.savedAt }, noStore);
+    await writeAtomic(current, body);
+    const trials = new Set();
+    for (const sheet of Object.values(data.sheets)) for (const cls of Object.values(sheet.classes || {})) for (const col of Object.values(cls)) for (const t of Object.keys(col)) trials.add(Number(t));
+    const id = await addVersion(dir, 'json', body, {
+      kaynak: data.source, kaydeden: session.user, zaman: data.savedAt,
+      ogretmen: new Set(data.assignments.map(a => a.teacher)).size, denemeler: Array.from(trials).filter(Number.isFinite).sort((a, b) => a - b),
+    });
+    log('pano_verisi_kaydedildi', { kullanici: session.user, kaynak: data.source, bayt: body.length, surum: id, ip: clientIp(config, req) });
+    return json(res, 200, { kaydedildi: true, savedAt: data.savedAt, id }, noStore);
+  }
+
+  async function storedFiles(req, res, session, kind) {
+    if (!kind) {
+      if (req.method !== 'GET') return send(res, 405, '', { Allow: 'GET' });
+      const out = {};
+      for (const k of Object.keys(FILE_KINDS)) out[k] = (await listVersions(path.join(config.dataDir, 'dosyalar', k)))[0] || null;
+      return json(res, 200, out, noStore);
+    }
+    if (!FILE_KINDS[kind]) return json(res, 404, { hata: 'Bulunamadı' });
+    const dir = path.join(config.dataDir, 'dosyalar', kind);
+    if (req.method === 'GET') {
+      const meta = (await listVersions(dir))[0];
+      const body = meta && await readOrNull(path.join(dir, `${meta.id}.xlsx`));
+      if (!body) return json(res, 404, { hata: 'Kayıtlı dosya yok.' }, noStore);
+      res.writeHead(200, {
+        ...SECURITY_HEADERS, ...noStore,
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="dosya.xlsx"; filename*=UTF-8''${encodeURIComponent(meta.ad)}`,
+        'X-Dosya-Adi': encodeURIComponent(meta.ad), 'X-Kaydedilme': meta.zaman, 'Content-Length': body.length,
+      });
+      return res.end(body);
+    }
+    if (req.method !== 'PUT') return send(res, 405, '', { Allow: 'GET, PUT' });
+    if (!sameOrigin(config, req)) return send(res, 403, 'Yasak');
+    let name;
+    try { name = decodeURIComponent(String(req.headers['x-dosya-adi'] || '')).replace(/[\\/\u0000-\u001f]/g, '').trim(); } catch { name = ''; }
+    if (!/\.xlsx$/i.test(name) || name.length > 200) return json(res, 400, { hata: 'Dosya adı .xlsx ile bitmeli.' });
+    const body = await readBuffer(req, MAX_FILE_BODY);
+    if (body.length < 100 || body.readUInt32LE(0) !== 0x04034b50) return json(res, 400, { hata: 'Geçerli bir Excel (.xlsx) dosyası değil.' });
+    const zaman = new Date().toISOString();
+    const id = await addVersion(dir, 'xlsx', body, { ad: name, boyut: body.length, kaydeden: session.user, zaman });
+    log('dosya_kaydedildi', { kullanici: session.user, tur: kind, ad: name, bayt: body.length, surum: id, ip: clientIp(config, req) });
+    return json(res, 200, { kaydedildi: true, id, ad: name, zaman }, noStore);
+  }
+
+  async function settings(req, res, session) {
+    const file = path.join(config.dataDir, 'ayarlar.json');
+    if (req.method === 'GET') {
+      const body = await readOrNull(file);
+      return json(res, 200, body ? JSON.parse(body) : { sorular: {} }, noStore);
+    }
+    if (req.method !== 'PUT') return send(res, 405, '', { Allow: 'GET, PUT' });
+    if (!sameOrigin(config, req)) return send(res, 403, 'Yasak');
+    const data = await jsonBody(req, 16 * 1024);
+    const sorular = {};
+    for (const [k, v] of Object.entries(data?.sorular || {})) {
+      if (Object.keys(sorular).length >= 200) break;
+      if (/^[\p{L}\p{N}.:|_ -]{1,60}$/u.test(k) && Number.isInteger(v) && v >= 1 && v <= 200) sorular[k] = v;
+    }
+    const out = { sorular, kaydeden: session.user, zaman: new Date().toISOString() };
+    await writeAtomic(file, JSON.stringify(out));
+    log('ayarlar_kaydedildi', { kullanici: session.user, ip: clientIp(config, req) });
+    return json(res, 200, out, noStore);
   }
 
   return async function handle(req, res) {
@@ -309,6 +441,12 @@ function createApp(config) {
       const url = new URL(req.url, 'http://yerel');
       const route = url.pathname;
       const session = readSession(config, getCookie(req, config.cookieName));
+      // Kayan oturum: süresinin yarısı geçmiş geçerli oturum, her istekte yeniden imzalanır.
+      // Böylece kullanılan sayfa çalışırken oturum kapanmaz; 8 saat hiç istek gelmezse kapanır.
+      if (session && route !== '/api/logout' && session.expiry * 1000 - Date.now() < config.sessionSeconds * 500) {
+        res.setHeader('Set-Cookie', cookieHeader(config, createSession(config, session.user), config.sessionSeconds));
+        session.expiry = Math.floor(Date.now() / 1000) + config.sessionSeconds;
+      }
 
       if (route === '/healthz') return send(res, 200, 'ok\n', { 'Content-Type': 'text/plain; charset=utf-8' });
 
@@ -326,9 +464,13 @@ function createApp(config) {
         if (!session) return json(res, 401, { girisYapildi: false });
         return json(res, 200, { girisYapildi: true, kullanici: session.user, bitis: new Date(session.expiry * 1000).toISOString() });
       }
-      if (route === '/api/pano-verisi') {
+      const apiData = /^\/api\/(pano-verisi|dosyalar|ayarlar)(\/[a-z-]+)?$/.exec(route);
+      if (apiData) {
         if (!session) return json(res, 401, { hata: 'Giriş gerekli' });
-        return await panelData(req, res, session);
+        if (!config.dataDir) return json(res, 503, { hata: 'Sunucuda veri saklama kapalı (DATA_DIR tanımlı değil).' });
+        if (apiData[1] === 'pano-verisi') return await panelData(req, res, session, apiData[2] || '');
+        if (apiData[1] === 'dosyalar') return await storedFiles(req, res, session, (apiData[2] || '').slice(1));
+        if (!apiData[2]) return await settings(req, res, session);
       }
 
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, '', { Allow: 'GET, HEAD' });
@@ -346,6 +488,7 @@ function createApp(config) {
       return res.end(req.method === 'HEAD' ? undefined : body);
     } catch (error) {
       if (error.status === 413) return send(res, 413, 'İstek çok büyük');
+      if (error.status === 400 || error.status === 415) return json(res, error.status, { hata: error.message });
       log('sunucu_hatasi', { hata: error.name, mesaj: error.message });
       if (!res.headersSent) send(res, 500, 'Sunucu hatası');
     }

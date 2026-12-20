@@ -158,11 +158,30 @@
 
 .op-print-root { display: none; }
 
+.op-content { scroll-margin-top: 80px; }
+.op-tabs { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.op-tabs button {
+  border: 0; background: none; padding: 9px 14px; font: inherit; font-size: 0.86rem; font-weight: 600;
+  color: var(--ink-secondary); border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.op-tabs button:hover { color: var(--ink); }
+.op-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.op-side-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.op-legend-note { margin: 0; font-size: 0.7rem; line-height: 1.45; color: var(--ink-tertiary); }
+.op-legend-note .delta { padding: 0 3px; }
+.op-low { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--surface-muted); color: var(--ink-tertiary); font-size: 0.66rem; font-weight: 600; }
+.op-versions { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.op-versions li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.op-versions li div { display: grid; gap: 2px; min-width: 0; }
+.op-versions li span { font-size: 0.76rem; color: var(--ink-tertiary); overflow-wrap: anywhere; }
+
 @media (max-width: 1100px) { .op-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) {
   .op-layout { grid-template-columns: minmax(0, 1fr); }
   .op-side { position: static; max-height: none; }
   .op-list { max-height: 260px; }
+  .op-content { scroll-margin-top: 170px; } /* mobilde üst çubuk iki satır */
   .op-qgrid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 520px) { .op-tiles { grid-template-columns: minmax(0, 1fr); } }
@@ -170,7 +189,7 @@
 @media print {
   @page { size: A4; margin: 12mm; }
   body.op { background: #fff; display: block; }
-  .op .topbar, .op .guide-drawer, .op .page-head, .op-side, .op-update, #error-box, .op-no-print, .op-tip { display: none !important; }
+  .op .topbar, .op .guide-drawer, .op .page-head, .op-side, .op-tabs, .op-update, #error-box, .op-no-print, .op-tip { display: none !important; }
   .op-shell { padding: 0; max-width: none; }
   .op-layout { display: block; }
   .op-card, .op-tile, .op-panel { box-shadow: none; break-inside: avoid; }

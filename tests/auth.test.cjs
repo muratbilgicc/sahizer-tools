@@ -61,6 +61,8 @@ test('giriş ekranı ve stil dosyası herkese açıktır, güvenlik başlıklar�
   assert.equal(res.headers.get('x-frame-options'), 'DENY');
   assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal((await get('/studio.css')).status, 200);
+  assert.equal((await get('/login.js')).status, 200);
+  assert.doesNotMatch(res.headers.get('content-security-policy'), /unsafe-inline/, 'satır içi betik/stil yasak');
   assert.equal((await get('/healthz')).status, 200);
 });
 
@@ -190,7 +192,19 @@ test('öğretmen panosu verisi sunucuda saklanır ve yalnızca giriş yapana ver
   assert.equal(back.assignments[0].teacher, 'Hilal Alaca');
   assert.equal(back.savedBy, 'sahizer@sahizer.com');
   assert.ok(Date.parse(back.savedAt));
-  assert.deepEqual(fs.readdirSync(env.DATA_DIR), ['ogretmen-panosu.json'], 'geçici dosya kalmaz');
+  assert.deepEqual(fs.readdirSync(env.DATA_DIR).filter(n => n.startsWith('.')), [], 'geçici dosya kalmaz');
+
+  // Sürümler ve geri alma
+  await put(cookie, JSON.stringify({ ...sample, source: 'ikinci.xlsx' }));
+  const list = await (await fetch(API + '/surumler', { headers: { cookie } })).json();
+  assert.equal(list.surumler.length, 2);
+  assert.equal(list.surumler[0].kaynak, 'ikinci.xlsx', 'en yeni önce');
+  assert.equal(list.surumler[1].ogretmen, 1);
+  const undo = (id, headers = {}) => fetch(API + '/geri-al', { method: 'POST', headers: { cookie, 'content-type': 'application/json', ...headers }, body: JSON.stringify({ id }) });
+  assert.equal((await undo('../../etc/passwd')).status, 400);
+  assert.equal((await undo(list.surumler[1].id, { origin: 'https://kotu.example' })).status, 403);
+  assert.equal((await undo(list.surumler[1].id)).status, 200);
+  assert.equal((await (await fetch(API, { headers: { cookie } })).json()).source, sample.source, 'eski sürüm geri geldi');
 });
 
 test('DATA_DIR tanımlı değilse veri ucu kapalıdır', async () => {
@@ -200,5 +214,55 @@ test('DATA_DIR tanımlı değilse veri ucu kapalıdır', async () => {
   const cookie = `sahizer_oturum=${createSession(off, 'rehber')}`;
   const res = await fetch(`http://127.0.0.1:${srv.address().port}/api/pano-verisi`, { headers: { cookie } });
   assert.equal(res.status, 503);
+  await new Promise(r => srv.close(r));
+});
+
+test('ana Excel dosyaları sunucuda sürümlü saklanır', async () => {
+  const cookie = cookieOf(await login('sahizer@sahizer.com', PASSWORD));
+  const API = base + '/api/dosyalar';
+  const xlsx = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(200, 1)]);
+  const put = (kind, body, name, headers = {}) => fetch(`${API}/${kind}`, { method: 'PUT', headers: { cookie, 'content-type': 'application/octet-stream', 'x-dosya-adi': encodeURIComponent(name), ...headers }, body });
+  assert.equal((await fetch(API)).status, 401);
+  assert.equal((await fetch(`${API}/takip`, { method: 'PUT', body: xlsx })).status, 401);
+  assert.deepEqual(await (await fetch(API, { headers: { cookie } })).json(), { takip: null, yks: null });
+  assert.equal((await fetch(`${API}/takip`, { headers: { cookie } })).status, 404);
+  assert.equal((await put('baska', xlsx, 'a.xlsx')).status, 404, 'bilinmeyen tür');
+  assert.equal((await put('takip', Buffer.from('düz metin '.repeat(20)), 'a.xlsx')).status, 400, 'xlsx olmayan içerik');
+  assert.equal((await put('takip', xlsx, 'a.exe')).status, 400, 'yanlış uzantı');
+  assert.equal((await put('takip', xlsx, 'a.xlsx', { origin: 'https://kotu.example' })).status, 403);
+  assert.equal((await put('takip', xlsx, 'SINIF DERS NETLERİ.xlsx')).status, 200);
+  const meta = await (await fetch(API, { headers: { cookie } })).json();
+  assert.equal(meta.takip.ad, 'SINIF DERS NETLERİ.xlsx');
+  assert.equal(meta.takip.kaydeden, 'sahizer@sahizer.com');
+  const got = await fetch(`${API}/takip`, { headers: { cookie } });
+  assert.equal(got.status, 200);
+  assert.equal(decodeURIComponent(got.headers.get('x-dosya-adi')), 'SINIF DERS NETLERİ.xlsx');
+  assert.ok(Buffer.from(await got.arrayBuffer()).equals(xlsx));
+  for (let i = 0; i < 12; i++) await put('takip', xlsx, `s${i}.xlsx`);
+  const files = fs.readdirSync(path.join(env.DATA_DIR, 'dosyalar', 'takip'));
+  assert.equal(files.filter(f => f.endsWith('.xlsx')).length, 10, 'son 10 sürüm tutulur');
+});
+
+test('soru sayısı ayarları sunucuda saklanır ve süzülür', async () => {
+  const cookie = cookieOf(await login('sahizer@sahizer.com', PASSWORD));
+  const API = base + '/api/ayarlar';
+  assert.equal((await fetch(API)).status, 401);
+  assert.deepEqual((await (await fetch(API, { headers: { cookie } })).json()).sorular, {});
+  const res = await fetch(API, { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ sorular: { 'TYT|Türkçe': 40, 'kotu<script>': 5, 'TYT|Geometri': 0, 'AYT|Fizik': 14.5 } }) });
+  assert.equal(res.status, 200);
+  assert.deepEqual((await (await fetch(API, { headers: { cookie } })).json()).sorular, { 'TYT|Türkçe': 40 });
+});
+
+test('etkin kullanımda oturum süresi uzatılır', async () => {
+  const short = loadConfig({ ...env, SESSION_HOURS: '1' });
+  const srv = http.createServer(createApp(short));
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${srv.address().port}/api/me`;
+  const fresh = await fetch(url, { headers: { cookie: `sahizer_oturum=${createSession(short, 'rehber')}` } });
+  assert.equal(fresh.headers.get('set-cookie'), null, 'taze oturum yenilenmez');
+  const old = createSession(short, 'rehber', Date.now() - 40 * 60 * 1000);
+  const res = await fetch(url, { headers: { cookie: `sahizer_oturum=${old}` } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('set-cookie') || '', /sahizer_oturum=v1\./, 'yarısı geçmiş oturum yenilenir');
   await new Promise(r => srv.close(r));
 });

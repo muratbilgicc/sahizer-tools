@@ -30,12 +30,7 @@
     ] }
   };
 
-  function classKey(value, lgs) {
-    const label = String(value).trim().replace(/^12\s*\/\s*12(?=\s|[A-Z])/i, '12');
-    const key = normalize(label);
-    if (lgs) return key.replace(/^8(?=[A-Z])/, '');
-    return key.replace(/^M(?:ZN)?(?=(?:MF|TM|TYT|TS)[A-Z0-9]+$)/, 'MZN');
-  }
+  const classKey = root.NetWorkbook.classKey;
 
   function headerColumns(sheet, row, firstColumn, lastColumn) {
     const columns = new Map();
@@ -201,17 +196,8 @@
     for (const [name, sessions] of Object.entries(groups)) {
       const active = Object.keys(sessions).filter(session => sources.has(session));
       const sheet = target.sheets[name];
-      if (!active.length) {
-        // Untouched tables are still tidied so the whole workbook looks the same.
-        if (sheet && normalize(sheet.cells.get('A3')) === 'SINIF') {
-          try {
-            const { rows } = findTargetRows(sheet, name === 'LGS');
-            const subjectCount = Object.values(sessions).reduce((count, subjects) => count + subjects.length, 0);
-            tables.set(name, { sheet, sessions, rows, columns: headerColumns(sheet, 3, 3, 2 + subjectCount), updates: new Map() });
-          } catch { /* Unrecognised layout: leave the sheet exactly as it is. */ }
-        }
-        continue;
-      }
+      // Bu aktarımda kullanılmayan sayfalara dokunulmaz (biçimleri de değiştirilmez).
+      if (!active.length) continue;
       const isSözel = name === 'TS';
       if (!sheet && isSözel) {
         if (active.some(session => sources.get(session).some(report => [...report.classes.keys()].some(key => /^(12|MZN)TS/.test(key))))) {
@@ -234,6 +220,10 @@
         // Older reports can omit Sözel-only subjects when they have no matching Sözel classes.
         if (isSözel && ![...classLabels.keys()].some(key => sessionReports.some(report => report.classes.has(key)))) continue;
         const trial = trials[session];
+        const trialsInSheet = new Set([...rows.keys()].map(key => Number(key.split('|')[1])));
+        if (trialsInSheet.size && !trialsInSheet.has(trial)) {
+          throw new AktarimHatasi(`Ana dosyanın ${name} sayfasında ${trial}. DENEME satırı yok (dosyada en son ${Math.max(...trialsInSheet)}. deneme var). Deneme numarasını kontrol et ya da Excel'de şubelerin altına ${trial}. DENEME satırını ekle.`);
+        }
         const targetSubjects = sessions[session].map(([label, heading]) => {
           const targetColumn = columns.get(normalize(label));
           if (!targetColumn) throw new AktarimHatasi(`${name} / ${session} ders başlığı eksik: ${label}.`);
@@ -281,7 +271,7 @@
               const isFormula = sheet.formulas.has(cell);
               if (value !== null && !isFormula) {
                 const currentRounded = netString(sheet.cells.get(cell));
-                if (overwrite) {
+                if (overwrite && currentRounded !== value) {
                   updates.set(cell, value);
                   updated++;
                   const change = { sheet: name, label, session, trial, subject, cell, value, replaced: true, previous: currentRounded };

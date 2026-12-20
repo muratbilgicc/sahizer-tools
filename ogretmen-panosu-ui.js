@@ -5,6 +5,8 @@
   const $ = id => document.getElementById(id);
   const STORE_DATA = 'sahizer.ogretmenPanosu.data';
   const STORE_Q = 'sahizer.ogretmenPanosu.questions';
+  const STORE_LAST = 'sahizer.ogretmenPanosu.sonOgretmen';
+  const depo = window.SahizerDepo;
   const SVG = 'http://www.w3.org/2000/svg';
   const pctFmt = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const netFmt = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -13,7 +15,7 @@
   const pts = v => (v > 0.05 ? '+' : v < -0.05 ? '−' : '±') + pctFmt.format(Math.abs(v)) + ' puan';
   const signedNet = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + netFmt.format(Math.abs(v));
 
-  const state = { dataset: null, model: null, teacher: null, view: 'teacher', search: '', branch: '', sortKey: 'name', sortDir: 1 };
+  const state = { dataset: null, model: null, teacher: null, view: 'teacher', search: '', branch: '', sortKey: 'name', sortDir: 1, listSort: 'name', questions: null };
 
   // ---------- DOM helpers ----------
   function el(tag, attrs = {}, ...children) {
@@ -114,12 +116,12 @@
 
   function gapBars(panels) {
     const rows = panels.filter(p => p.gapPct !== null).sort((a, b) => b.gapPct - a.gapPct);
-    if (!rows.length) return el('p', { class: 'op-empty-msg' }, 'Okul ortalamasıyla karşılaştırılabilen şube–ders yok.');
+    if (!rows.length) return el('p', { class: 'op-empty-msg' }, 'Diğer şubelerle karşılaştırılabilen şube–ders yok.');
     const W = 760, rowH = 26, L = 220, R = 84, T = 4, H = T + rows.length * rowH + 22;
     const ext = niceStep(Math.max(...rows.map(p => Math.abs(p.gapPct))) * 1.1);
     const mid = L + (W - L - R) / 2;
     const x = v => mid + (v / ext) * ((W - L - R) / 2);
-    const svg = el('svg:svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Son denemede okul ortalamasına göre fark, şube–ders bazında' });
+    const svg = el('svg:svg', { class: 'chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Son denemede diğer şubelerin ortalamasına göre fark, şube–ders bazında' });
     for (const v of [-ext, -ext / 2, 0, ext / 2, ext]) {
       svg.append(el('svg:line', { x1: x(v), x2: x(v), y1: T, y2: H - 20, stroke: v === 0 ? 'var(--axis)' : 'var(--grid)' }));
       svg.append(el('svg:text', { x: x(v), y: H - 6, 'text-anchor': 'middle' }, v === 0 ? '0' : (v > 0 ? '+' : '−') + String(Math.abs(v)).replace('.', ',')));
@@ -131,7 +133,7 @@
       g.append(el('svg:text', { class: 'lbl', x: L - 10, y: top + rowH / 2 + 4, 'text-anchor': 'end' }, p.title));
       g.append(el('svg:rect', { class: 'bar', x: x0, y: top + 4, width: w, height: rowH - 8, rx: 4, fill: p.gapPct >= 0 ? 'var(--s1)' : 'var(--neg)' }));
       g.append(el('svg:text', { class: 'val', x: p.gapPct >= 0 ? x(p.gapPct) + 6 : x(p.gapPct) - 6, y: top + rowH / 2 + 4, 'text-anchor': p.gapPct >= 0 ? 'start' : 'end' }, pts(p.gapPct).replace(' puan', '')));
-      const rowsFor = () => [['Deneme', `${p.last.t}. deneme`], ['Şube', `${netFmt.format(p.last.net)} net · ${pct(p.last.pct)}`], ['Okul ortalaması', `${netFmt.format(p.last.avg)} net · ${pct(p.last.avgPct)}`], ['Fark', pts(p.gapPct)]];
+      const rowsFor = () => [['Deneme', `${p.last.t}. deneme`], ['Şube', `${netFmt.format(p.last.net)} net · ${pct(p.last.pct)}`], ['Diğer şubelerin ortalaması', `${netFmt.format(p.last.avg)} net · ${pct(p.last.avgPct)}`], ['Fark', pts(p.gapPct)]];
       g.addEventListener('pointermove', evt => showTip(evt.clientX, evt.clientY, p.title, rowsFor()));
       g.addEventListener('pointerleave', hideTip);
       g.addEventListener('focus', () => { const b = g.getBoundingClientRect(); showTip(b.left + L, b.bottom, p.title, rowsFor()); });
@@ -151,9 +153,9 @@
   // ---------- Teacher report ----------
   function deltaBadge(p) {
     if (!p.last) return el('span', { class: 'delta flat' }, 'Veri yok');
-    if (p.gapPct === null) return el('span', { class: 'delta flat', title: 'Bu alanda tek şube olduğu için okul ortalaması yok' }, 'Karşılaştırma yok');
+    if (p.gapPct === null) return el('span', { class: 'delta flat', title: 'Bu ders ve alanda karşılaştırılacak başka şube yok' }, 'Karşılaştırma yok');
     const dir = p.gapPct > 0.05 ? 'up' : p.gapPct < -0.05 ? 'down' : 'flat';
-    return el('span', { class: 'delta ' + dir, title: `${p.last.t}. denemede okul ortalamasına göre` },
+    return el('span', { class: 'delta ' + dir, title: `${p.last.t}. denemede diğer şubelerin ortalamasına göre` },
       (dir === 'up' ? '▲ ' : dir === 'down' ? '▼ ' : '● ') + pts(p.gapPct) + (dir === 'up' ? ' üstünde' : dir === 'down' ? ' altında' : ''));
   }
 
@@ -168,14 +170,14 @@
         valueLabel: r => pct(r.own),
         tipTitle: r => `${r.t}. deneme · ${p.cls}`,
         tipRows: r => [['Şube', `${netFmt.format(r.net)} net · ${pct(r.pct)}`],
-          ...(r.n > 1 ? [['Okul ortalaması', `${netFmt.format(r.avg)} net · ${pct(r.avgPct)}`], ['Fark', pts(r.pct - r.avgPct)], ['Karşılaştırılan', `${r.n} şube`]] : [['Okul ortalaması', 'Tek şube, karşılaştırma yok']])],
+          ...(r.n >= 1 ? [['Diğer şubelerin ortalaması', `${netFmt.format(r.avg)} net · ${pct(r.avgPct)}`], ['Fark', pts(r.pct - r.avgPct)], ['Karşılaştırılan', `${r.n} şube`]] : [['Diğer şubelerin ortalaması', 'Tek şube, karşılaştırma yok']])],
       }) : el('p', { class: 'op-empty-msg' }, p.points.length ? 'Bu ders için soru sayısı tanımlı değil.' : 'Bu şube–ders için henüz net girilmemiş.'),
       p.issues.filter(i => i.level !== 'info').map(i => el('div', { class: 'flag' }, '⚠ ' + i.text)),
       p.points.length ? el('table', { class: 'op-table mini' },
         el('colgroup', {}, ['c-t', 'c-net', 'c-pct', 'c-avg', 'c-gap'].map(c => el('col', { class: c }))),
         el('thead', {}, el('tr', {},
           el('th', {}, 'Deneme'), el('th', { class: 'num' }, 'Net'), el('th', { class: 'num' }, 'Başarı'),
-          el('th', { class: 'num', title: 'Okul/alan ortalaması' }, 'Okul ort.'), el('th', { class: 'num', title: 'Okul ortalamasına göre fark (yüzde puanı)' }, 'Fark'))),
+          el('th', { class: 'num', title: 'Aynı alandaki diğer şubelerin ortalaması' }, 'Diğer ort.'), el('th', { class: 'num', title: 'Diğer şubelerin ortalamasına göre fark (yüzde puanı)' }, 'Fark'))),
         el('tbody', {}, p.points.map(d => {
           const gap = d.n > 1 && d.pct !== null && d.avgPct !== null ? d.pct - d.avgPct : null;
           return el('tr', {},
@@ -193,19 +195,19 @@
 
   function summarySentence(t) {
     const o = t.overall;
-    if (!o.length) return [`${t.name} için okul ortalamasıyla karşılaştırılabilen deneme verisi henüz yok.`];
+    if (!o.length) return [`${t.name} için diğer şubelerle karşılaştırılabilen deneme verisi henüz yok.`];
     const last = o[o.length - 1], gap = last.pct - last.avgPct;
     const parts = [
       `${t.name}, ${t.classes.length} şubede ${t.subjects.join(', ')} derslerine giriyor. `,
       `${last.t}. denemede şubelerinin ortalama başarısı `, el('strong', {}, pct(last.pct)),
-      `; aynı ders ve alanlardaki okul ortalaması `, el('strong', {}, pct(last.avgPct)), ` (`,
+      `; aynı ders ve alanlardaki diğer şubelerin ortalaması `, el('strong', {}, pct(last.avgPct)), ` (`,
       el('strong', {}, pts(gap)), gap >= 0 ? ' üstünde). ' : ' altında). ',
     ];
     if (t.trendPct !== null && o.length > 1) {
       parts.push(Math.abs(t.trendPct) < 0.5
-        ? 'Denemeler boyunca okul ortalamasına göre konumu yaklaşık aynı kaldı.'
-        : t.trendPct > 0 ? ['İlk denemeye göre okul ortalamasıyla arasındaki fark ', el('strong', {}, pts(t.trendPct)), ' lehine gelişti.']
-          : ['İlk denemeye göre okul ortalamasına göre konumu ', el('strong', {}, pts(t.trendPct)), ' geriledi.']);
+        ? 'Denemeler boyunca diğer şubelerin ortalamasına göre konumu yaklaşık aynı kaldı.'
+        : t.trendPct > 0 ? ['İlk denemeye göre diğer şubelerle arasındaki fark ', el('strong', {}, pts(t.trendPct)), ' lehine gelişti.']
+          : ['İlk denemeye göre diğer şubelerin ortalamasına göre konumu ', el('strong', {}, pts(t.trendPct)), ' geriledi.']);
     }
     return parts;
   }
@@ -220,32 +222,32 @@
           el('div', { class: 'op-toolbar op-no-print' },
             el('button', { type: 'button', class: 'btn-ghost', onclick: () => window.print() }, 'Raporu yazdır / PDF'))),
       el('div', { class: 'op-tiles' },
-        tile('Son deneme başarısı', lastO ? pct(lastO.pct) : '—', lastO ? `${lastO.t}. deneme · okul ortalaması ${pct(lastO.avgPct)}` : 'Karşılaştırılabilir veri yok'),
-        tile('Okul ortalamasının üstünde', t.comparable ? el('span', {}, `${t.above}`, el('small', {}, ` / ${t.comparable}`)) : '—', 'Son denemede, şube–ders sayısı'),
+        tile('Son deneme başarısı', lastO ? pct(lastO.pct) : '—', lastO ? `${lastO.t}. deneme · diğer şubelerin ortalaması ${pct(lastO.avgPct)}` : 'Karşılaştırılabilir veri yok'),
+        tile('Diğer şubelerin ortalamasının üstünde', t.comparable ? el('span', {}, `${t.above}`, el('small', {}, ` / ${t.comparable}`)) : '—', 'Son denemede, şube–ders sayısı'),
         tile('Branş içi sıra', t.rank && t.rankOf > 1 ? el('span', {}, `${t.rank}.`, el('small', {}, ` / ${t.rankOf}`)) : '—',
           t.rankOf > 1 ? `${t.branch} öğretmenleri arasında, ortalamaya göre farka göre` : 'Bu branşta karşılaştırılacak başka öğretmen yok'),
-        tile('Gelişim', t.trendPct === null ? '—' : pts(t.trendPct), 'İlk denemeden son denemeye, okul ortalamasına göre farkın değişimi')),
+        tile('Gelişim', t.trendPct === null ? '—' : pts(t.trendPct), 'İlk denemeden son denemeye, diğer şubelerin ortalamasına göre farkın değişimi')),
       el('section', { class: 'op-card' },
         el('h3', {}, 'Genel başarı gidişatı'),
-        el('p', { class: 'lede' }, 'Her denemede öğretmenin girdiği tüm şube–derslerin ortalama başarı yüzdesi ve aynı ders–alanların okul ortalaması.'),
+        el('p', { class: 'lede' }, 'Her denemede öğretmenin girdiği tüm şube–derslerin ortalama başarı yüzdesi ve aynı ders–alanların diğer şubelerin ortalaması.'),
         el('p', { class: 'op-summary' }, summarySentence(t)),
-        t.overall.length ? [legend(`${t.name} · şubelerinin ortalaması`, 'Aynı ders ve alanların okul ortalaması'),
+        t.overall.length ? [legend(`${t.name} · şubelerinin ortalaması`, 'Aynı ders ve alanların diğer şubelerin ortalaması'),
           lineChart({
             trials: m.trials, rows: t.overall.map(d => ({ ...d, own: d.pct, ref: d.avgPct })), width: 760, height: 230,
             label: `${t.name}: deneme bazlı genel başarı`,
             series: [{ key: 'own', color: 'var(--s1)' }, { key: 'ref', color: 'var(--ref)', dashed: true }],
             tipTitle: r => `${r.t}. deneme`,
-            tipRows: r => [['Şubelerinin ortalaması', pct(r.own)], ['Okul ortalaması', pct(r.ref)], ['Fark', pts(r.own - r.ref)], ['Hesaba katılan', `${r.n} şube–ders`]],
+            tipRows: r => [['Şubelerinin ortalaması', pct(r.own)], ['Diğer şubelerin ortalaması', pct(r.ref)], ['Fark', pts(r.own - r.ref)], ['Hesaba katılan', `${r.n} şube–ders`]],
           })] : null),
       el('section', { class: 'op-card' },
-        el('h3', {}, 'Son denemede okul ortalamasına göre fark'),
-        el('p', { class: 'lede' }, 'Her çubuk bir şube–ders. Sağdakiler okul ortalamasının üstünde, soldakiler altında (yüzde puanı).'),
+        el('h3', {}, 'Son denemede diğer şubelerin ortalamasına göre fark'),
+        el('p', { class: 'lede' }, 'Her çubuk bir şube–ders. Sağdakiler diğer şubelerin ortalamasının üstünde, soldakiler altında (yüzde puanı).'),
         gapBars(t.panels)));
     if (t.issues.length) {
       node.append(el('section', { class: 'op-card' }, el('h3', {}, `Kontrol edilmesi gereken veriler (${t.issues.length})`),
         el('ul', { class: 'op-issues' }, t.issues.map(i => el('li', {}, el('span', { class: 'lvl ' + i.level }, i.level === 'error' ? 'Hata' : 'Uyarı'), el('span', {}, `${i.title}: ${i.text}`))))));
     }
-    node.append(legend('Şubenin başarı yüzdesi', 'Okul ortalaması (aynı alan)'));
+    node.append(legend('Şubenin başarı yüzdesi', 'Diğer şubelerin ortalaması (aynı alan)'));
     for (const sheet of engine.SHEET_ORDER) {
       const list = t.panels.filter(p => p.sheet === sheet);
       if (!list.length) continue;
@@ -258,7 +260,7 @@
   // ---------- All teachers ----------
   const COLS = [
     ['name', 'Öğretmen'], ['branch', 'Branş'], ['classes', 'Şube', true], ['lastPct', 'Başarı', true],
-    ['refPct', 'Okul ort.', true], ['gapPct', 'Fark', true], ['trendPct', 'Gelişim', true], ['rank', 'Sıra', true], ['issues', 'Uyarı', true],
+    ['refPct', 'Diğer ort.', true], ['gapPct', 'Fark', true], ['trendPct', 'Gelişim', true], ['rank', 'Sıra', true], ['issues', 'Uyarı', true],
   ];
   function teacherValue(t, key) {
     const last = t.overall[t.overall.length - 1];
@@ -303,7 +305,7 @@
         el('div', {}, el('h2', {}, 'Tüm öğretmenler'),
           el('p', {}, state.branch ? `${state.branch} branşı · ${list.length} öğretmen` : `${list.length} öğretmen · branş seçerek yalnızca aynı branştakileri karşılaştırabilirsin`)),
         el('div', { class: 'op-toolbar op-no-print' }, el('button', { type: 'button', class: 'btn-ghost', onclick: printAll }, `Bu ${list.length} öğretmenin raporunu yazdır`))),
-      el('p', { class: 'lede' }, 'Başarı: son denemede şubelerin ortalama başarı yüzdesi. Fark ve gelişim: okul ortalamasına göre yüzde puanı. Sıra: branş içindeki sıra. Sütun başlığına tıklayarak sırala, satıra tıklayınca öğretmenin raporu açılır.'),
+      el('p', { class: 'lede' }, 'Başarı: son denemede şubelerin ortalama başarı yüzdesi. Fark ve gelişim: diğer şubelerin ortalamasına göre yüzde puanı. Sıra: branş içindeki sıra. Sütun başlığına tıklayarak sırala, satıra tıklayınca öğretmenin raporu açılır.'),
       el('div', { class: 'op-scroll' }, el('table', { class: 'op-table' }, el('thead', {}, head), el('tbody', {}, body))));
   }
 
@@ -340,7 +342,16 @@
         const hits = t.panels.filter(p => engine.fold(`${p.cls} ${p.subject} ${p.session} ${p.branch}`).includes(q) || engine.fold(p.cls).includes(q) || engine.fold(p.subject).includes(q));
         return { t, why: [...new Set(hits.map(p => p.title))].slice(0, 3).join(' · ') || t.branches.join(', ') };
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .sort((a, b) => {
+        if (state.listSort === 'name') return 0; // model zaten ada göre sıralı
+        const dir = state.listSort === 'gap-asc' ? 1 : -1;
+        const va = a.t.lowData ? null : a.t.gapPct, vb = b.t.lowData ? null : b.t.gapPct;
+        if (va === null && vb === null) return a.t.name.localeCompare(b.t.name, 'tr');
+        if (va === null) return 1;
+        if (vb === null) return -1;
+        return (va - vb) * dir;
+      });
   }
 
   function renderList() {
@@ -350,11 +361,15 @@
       el('button', { type: 'button', role: 'option', 'aria-selected': state.view === 'teacher' && state.teacher === t.name ? 'true' : 'false', onclick: () => openTeacher(t.name) },
         el('span', { class: 'name' }, t.name),
         el('span', { class: 'chip' }, t.gapPct === null ? '' : el('span', { class: 'delta ' + (t.gapPct > 0.05 ? 'up' : t.gapPct < -0.05 ? 'down' : 'flat') }, (t.gapPct > 0.05 ? '▲ ' : t.gapPct < -0.05 ? '▼ ' : '') + pts(t.gapPct).replace(' puan', ''))),
-        el('span', { class: 'sub' }, `${t.branch} · ${t.classes.length} şube`),
+        el('span', { class: 'sub' }, `${t.branch} · ${t.classes.length} şube`, t.lowData ? el('span', { class: 'op-low', title: 'Tek şube–ders ya da tek deneme: karşılaştırma için az veri, sıralamaya katılmaz' }, 'az veri') : null),
         why ? el('span', { class: 'match' }, why) : null)))
       : [el('li', { class: 'op-empty-msg' }, 'Aramaya uyan öğretmen yok.')]));
-    $('show-all').setAttribute('aria-current', state.view === 'all');
-    $('show-issues').setAttribute('aria-current', state.view === 'issues');
+    for (const [id, view] of [['tab-teacher', 'teacher'], ['show-all', 'all'], ['show-issues', 'issues']]) {
+      $(id).setAttribute('aria-selected', String(state.view === view));
+      $(id).tabIndex = state.view === view ? 0 : -1;
+    }
+    const selected = $('teacher-list').querySelector('[aria-selected="true"]');
+    if (selected) selected.scrollIntoView({ block: 'nearest' });
     const count = state.model.issues.filter(i => i.level !== 'info').length;
     $('issue-count').textContent = count ? String(count) : '';
   }
@@ -380,9 +395,12 @@
   function openTeacher(name) {
     state.view = 'teacher';
     state.teacher = name;
+    writeJson(STORE_LAST, name);
     render();
     $('content').focus({ preventScroll: true });
-    if ($('content').getBoundingClientRect().top < 0) $('content').scrollIntoView({ block: 'start' });
+    // Dar ekranda rapor listenin altında kalır: rapora kaydır.
+    const top = $('content').getBoundingClientRect().top;
+    if (top < 0 || (window.innerWidth <= 860 && top > window.innerHeight * 0.4)) $('content').scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
   function printAll() {
@@ -396,7 +414,8 @@
   }
 
   // ---------- Data loading ----------
-  function questions() { return readJson(STORE_Q) || {}; }
+  // Soru sayıları sunucuda ortak tutulur; sunucu yoksa bu tarayıcıdaki kopya kullanılır.
+  function questions() { return state.questions || readJson(STORE_Q) || {}; }
 
   function applyDataset(dataset, notice) {
     state.dataset = dataset;
@@ -404,7 +423,8 @@
     const m = state.model;
     if (!m.teachers.some(t => t.name === state.teacher)) {
       const fromHash = decodeURIComponent(location.hash.slice(1));
-      state.teacher = m.teachers.some(t => t.name === fromHash) ? fromHash : (m.teachers.find(t => t.name === 'Hilal Alaca') || m.teachers[0]).name;
+      const last = readJson(STORE_LAST);
+      state.teacher = m.teachers.some(t => t.name === fromHash) ? fromHash : m.teachers.some(t => t.name === last) ? last : m.teachers[0].name;
       if (fromHash === 'tum-ogretmenler') state.view = 'all';
       if (fromHash === 'veri-kontrolu') state.view = 'issues';
     }
@@ -442,7 +462,7 @@
   async function saveToServer(dataset) {
     try {
       const res = await fetch(API, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dataset) });
-      if (res.ok) return { ok: true };
+      if (res.ok) return { ok: true, savedAt: (await res.json()).savedAt };
       return { ok: false, reason: res.status === 503 || res.status === 404 ? 'kapali' : 'hata' };
     } catch { return { ok: false, reason: 'hata' }; }
   }
@@ -467,6 +487,9 @@
       writeJson(STORE_DATA, dataset);
       applyDataset(dataset, notice + ' Kaydediliyor…');
       const saved = await saveToServer(dataset);
+      if (saved.savedAt) { dataset.savedAt = saved.savedAt; writeJson(STORE_DATA, dataset); }
+      // Excel'in kendisi de son ana dosya olarak saklanır (araçlarda "son dosya" ve yedek için).
+      if (saved.ok && (await depo.putFile('takip', file, file.name)).ok) $('download-master').hidden = false;
       setNotice(notice + (saved.ok ? ' Sunucuya kaydedildi; giriş yapan herkes bu veriyi görür.'
         : saved.reason === 'kapali' ? ' Sunucuda saklama kapalı; veri yalnızca bu tarayıcıda.'
         : ' Sunucuya kaydedilemedi, veri şimdilik yalnızca bu tarayıcıda. Bağlantını kontrol edip dosyayı yeniden yükle.'));
@@ -499,8 +522,45 @@
       const v = Number(input.value);
       if (Number.isFinite(v) && v > 0 && v !== engine.DEFAULT_QUESTIONS[input.dataset.key]) custom[input.dataset.key] = v;
     }
+    state.questions = custom;
     writeJson(STORE_Q, custom);
-    applyDataset(state.dataset, 'Soru sayıları kaydedildi; başarı yüzdeleri yeniden hesaplandı.');
+    applyDataset(state.dataset, 'Soru sayıları kaydediliyor…');
+    depo.putSettings({ sorular: custom }).then(ok => setNotice(ok
+      ? 'Soru sayıları kaydedildi; başarı yüzdeleri herkes için yeniden hesaplandı.'
+      : 'Soru sayıları yalnızca bu tarayıcıda kaydedildi (sunucuya ulaşılamadı).'));
+  }
+
+  // ---------- Sürümler ----------
+  async function openVersions() {
+    const list = $('versions-list');
+    list.replaceChildren(el('li', { class: 'op-empty-msg' }, 'Yükleniyor…'));
+    $('versions-dialog').showModal();
+    let versions = null;
+    try {
+      const res = await fetch(API + '/surumler', { cache: 'no-store', credentials: 'same-origin' });
+      if (res.ok && /json/.test(res.headers.get('content-type') || '')) versions = (await res.json()).surumler;
+    } catch { /* aşağıda bildirilir */ }
+    if (!versions) return list.replaceChildren(el('li', { class: 'op-empty-msg' }, 'Sürümler alınamadı (sunucuda saklama kapalı olabilir).'));
+    if (!versions.length) return list.replaceChildren(el('li', { class: 'op-empty-msg' }, 'Henüz kayıtlı sürüm yok.'));
+    const current = state.dataset?.savedAt || versions[0].zaman;
+    list.replaceChildren(...versions.map(v => el('li', {},
+      el('div', {}, el('strong', {}, dateFmt.format(new Date(v.zaman))),
+        el('span', {}, `${v.kaynak} · ${v.ogretmen} öğretmen · ${v.denemeler?.length ? v.denemeler[0] + '–' + v.denemeler[v.denemeler.length - 1] + '. deneme' : 'deneme yok'} · ${v.kaydeden}`)),
+      v.zaman === current ? el('span', { class: 'op-pill' }, 'Şu an') : el('button', { type: 'button', class: 'btn-ghost', onclick: () => restoreVersion(v) }, 'Geri yükle'))));
+  }
+  async function restoreVersion(v) {
+    if (!confirm(`${dateFmt.format(new Date(v.zaman))} tarihli sürüm (${v.kaynak}) geri yüklensin mi? Pano herkes için bu sürüme döner.`)) return;
+    try {
+      const res = await fetch(API + '/geri-al', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: v.id }) });
+      if (!res.ok) throw new Error();
+      const remote = await fetchFromServer();
+      if (remote.status !== 'ok') throw new Error();
+      writeJson(STORE_DATA, remote.data);
+      $('versions-dialog').close();
+      applyDataset(remote.data, `${dateFmt.format(new Date(v.zaman))} tarihli sürüm geri yüklendi.`);
+    } catch {
+      alert('Sürüm geri yüklenemedi. Sayfayı yenileyip tekrar dene.');
+    }
   }
 
   // ---------- Events ----------
@@ -517,8 +577,17 @@
     if (e.key === 'Escape') { e.target.value = ''; state.search = ''; renderList(); }
   });
   $('branch-filter').addEventListener('change', e => { state.branch = e.target.value; render(); });
+  $('tab-teacher').addEventListener('click', () => { state.view = 'teacher'; render(); });
   $('show-all').addEventListener('click', () => { state.view = 'all'; render(); });
   $('show-issues').addEventListener('click', () => { state.view = 'issues'; render(); });
+  const tabs = ['tab-teacher', 'show-all', 'show-issues'].map($);
+  tabs.forEach((tab, i) => tab.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    next.focus(); next.click();
+  }));
+  $('list-sort').addEventListener('change', e => { state.listSort = e.target.value; renderList(); });
+  $('open-versions').addEventListener('click', openVersions);
   $('open-questions').addEventListener('click', openQuestions);
   $('questions-reset').addEventListener('click', () => {
     for (const input of $('questions-grid').querySelectorAll('input')) input.value = engine.DEFAULT_QUESTIONS[input.dataset.key];
@@ -537,7 +606,9 @@
   // Sırayla: sunucudaki ortak veri → (sunucu boşsa) bu tarayıcıdaki kopya, sunucuya da kaydedilir → Excel yükleme ekranı.
   (async () => {
     const local = readJson(STORE_DATA);
-    const remote = await fetchFromServer();
+    const [remote, settings] = await Promise.all([fetchFromServer(), depo.getSettings()]);
+    if (settings && settings.sorular) { state.questions = settings.sorular; writeJson(STORE_Q, settings.sorular); }
+    depo.list().then(files => { if (files && files.takip) { $('download-master').hidden = false; $('download-master').title = 'Yedek: ' + depo.describe(files.takip); } });
     $('loading-state').hidden = true;
     try {
       if (remote.status === 'ok') {
