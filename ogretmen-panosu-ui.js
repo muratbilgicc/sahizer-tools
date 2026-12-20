@@ -13,7 +13,7 @@
   const pts = v => (v > 0.05 ? '+' : v < -0.05 ? '−' : '±') + pctFmt.format(Math.abs(v)) + ' puan';
   const signedNet = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + netFmt.format(Math.abs(v));
 
-  const state = { dataset: null, model: null, teacher: null, view: 'teacher', search: '', branch: '', tables: false, sortKey: 'name', sortDir: 1 };
+  const state = { dataset: null, model: null, teacher: null, view: 'teacher', search: '', branch: '', sortKey: 'name', sortDir: 1 };
 
   // ---------- DOM helpers ----------
   function el(tag, attrs = {}, ...children) {
@@ -157,7 +157,7 @@
       (dir === 'up' ? '▲ ' : dir === 'down' ? '▼ ' : '● ') + pts(p.gapPct) + (dir === 'up' ? ' üstünde' : dir === 'down' ? ' altında' : ''));
   }
 
-  function panelCard(p, trials, withTable) {
+  function panelCard(p, trials) {
     const rows = p.points.map(d => ({ ...d, own: d.pct, ref: d.n > 1 ? d.avgPct : null }));
     return el('article', { class: 'op-panel' },
       el('h4', {}, p.title),
@@ -171,13 +171,20 @@
           ...(r.n > 1 ? [['Okul ortalaması', `${netFmt.format(r.avg)} net · ${pct(r.avgPct)}`], ['Fark', pts(r.pct - r.avgPct)], ['Karşılaştırılan', `${r.n} şube`]] : [['Okul ortalaması', 'Tek şube, karşılaştırma yok']])],
       }) : el('p', { class: 'op-empty-msg' }, p.points.length ? 'Bu ders için soru sayısı tanımlı değil.' : 'Bu şube–ders için henüz net girilmemiş.'),
       p.issues.filter(i => i.level !== 'info').map(i => el('div', { class: 'flag' }, '⚠ ' + i.text)),
-      withTable && p.points.length ? el('table', { class: 'op-table mini' },
-        el('thead', {}, el('tr', {}, el('th', {}, 'Deneme'), el('th', { class: 'num' }, 'Net'), el('th', { class: 'num' }, 'Başarı'), el('th', { class: 'num' }, 'Okul ort.'), el('th', { class: 'num' }, 'Fark'))),
-        el('tbody', {}, p.points.map(d => el('tr', {},
-          el('td', {}, `${d.t}. deneme`), el('td', { class: 'num' }, netFmt.format(d.net)),
-          el('td', { class: 'num' }, d.pct === null ? '—' : pct(d.pct)),
-          el('td', { class: 'num' }, d.n > 1 && d.avgPct !== null ? pct(d.avgPct) : '—'),
-          el('td', { class: 'num' }, d.n > 1 && d.pct !== null ? pts(d.pct - d.avgPct) : '—'))))) : null);
+      p.points.length ? el('table', { class: 'op-table mini' },
+        el('colgroup', {}, ['c-t', 'c-net', 'c-pct', 'c-avg', 'c-gap'].map(c => el('col', { class: c }))),
+        el('thead', {}, el('tr', {},
+          el('th', {}, 'Deneme'), el('th', { class: 'num' }, 'Net'), el('th', { class: 'num' }, 'Başarı'),
+          el('th', { class: 'num', title: 'Okul/alan ortalaması' }, 'Okul ort.'), el('th', { class: 'num', title: 'Okul ortalamasına göre fark (yüzde puanı)' }, 'Fark'))),
+        el('tbody', {}, p.points.map(d => {
+          const gap = d.n > 1 && d.pct !== null && d.avgPct !== null ? d.pct - d.avgPct : null;
+          return el('tr', {},
+            el('td', {}, `${d.t}. D`), el('td', { class: 'num' }, netFmt.format(d.net)),
+            el('td', { class: 'num' }, d.pct === null ? '—' : pct(d.pct)),
+            el('td', { class: 'num' }, d.n > 1 && d.avgPct !== null ? pct(d.avgPct) : '—'),
+            el('td', { class: 'num gap' + (gap === null ? '' : gap > 0.05 ? ' up' : gap < -0.05 ? ' down' : '') },
+              gap === null ? '—' : (gap > 0.05 ? '+' : gap < -0.05 ? '−' : '±') + pctFmt.format(Math.abs(gap))));
+        }))) : null);
   }
 
   function tile(label, value, note) {
@@ -211,7 +218,6 @@
         el('div', {}, el('h2', {}, t.name), el('p', {}, `${t.branches.join(', ')} · ${t.classes.join(', ')}`)),
         print ? el('p', {}, `Kaynak: ${m.source} · ${dateFmt.format(new Date(m.loadedAt))}`) :
           el('div', { class: 'op-toolbar op-no-print' },
-            el('label', { class: 'op-check' }, el('input', { type: 'checkbox', checked: state.tables, onchange: e => { state.tables = e.target.checked; render(); } }), 'Tablo görünümü'),
             el('button', { type: 'button', class: 'btn-ghost', onclick: () => window.print() }, 'Raporu yazdır / PDF'))),
       el('div', { class: 'op-tiles' },
         tile('Son deneme başarısı', lastO ? pct(lastO.pct) : '—', lastO ? `${lastO.t}. deneme · okul ortalaması ${pct(lastO.avgPct)}` : 'Karşılaştırılabilir veri yok'),
@@ -244,7 +250,7 @@
       const list = t.panels.filter(p => p.sheet === sheet);
       if (!list.length) continue;
       node.append(el('div', { class: 'op-sheet-title' }, el('h3', {}, engine.SHEET_NAMES[sheet]), el('span', {}, `${list.length} grafik`)),
-        el('div', { class: 'op-grid' }, list.map(p => panelCard(p, m.trials, state.tables && !print))));
+        el('div', { class: 'op-grid' }, list.map(p => panelCard(p, m.trials))));
     }
     return node;
   }

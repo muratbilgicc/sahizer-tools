@@ -111,8 +111,22 @@
 .op-table th[data-key]:hover { color: var(--ink); }
 .op-table tbody tr.click { cursor: pointer; }
 .op-table tbody tr.click:hover { background: var(--surface-subtle); }
-.op-table.mini { font-size: 0.74rem; margin-top: 6px; }
-.op-table.mini th, .op-table.mini td { padding: 4px 6px; }
+/* Kart içi tablo: kartın genişliğine sabitlenir, taşmaz */
+.op-panel { min-width: 0; overflow: hidden; }
+.op-table.mini { min-width: 0; table-layout: fixed; font-size: 0.74rem; margin-top: 8px; border-top: 1px solid var(--border); }
+.op-table.mini th, .op-table.mini td { padding: 4px 3px; overflow: hidden; text-overflow: ellipsis; }
+.op-table.mini th:first-child, .op-table.mini td:first-child { padding-left: 0; }
+.op-table.mini th:last-child, .op-table.mini td:last-child { padding-right: 0; }
+.op-table.mini tbody tr:last-child td { border-bottom: 0; }
+.op-table.mini col.c-t { width: 20%; }
+.op-table.mini col.c-net { width: 18%; }
+.op-table.mini col.c-pct { width: 19%; }
+.op-table.mini col.c-avg { width: 23%; }
+.op-table.mini col.c-gap { width: 20%; }
+.op-table.mini td.gap { font-weight: 600; color: var(--ink-secondary); }
+.op-table.mini td.gap.up::before, .op-table.mini td.gap.down::before { font-size: 0.6rem; margin-right: 2px; }
+.op-table.mini td.gap.up::before { content: '▲'; color: var(--up); }
+.op-table.mini td.gap.down::before { content: '▼'; color: var(--down); }
 .op-scroll { overflow-x: auto; }
 
 .op-issues { list-style: none; margin: 0; padding: 0; }
@@ -161,7 +175,7 @@
   .op-layout { display: block; }
   .op-card, .op-tile, .op-panel { box-shadow: none; break-inside: avoid; }
   .op-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .op-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .op-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   body.printing-all .op-shell { display: none; }
   body.printing-all .op-print-root { display: block; }
   .op-report + .op-report { break-before: page; }
